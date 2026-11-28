@@ -92,6 +92,24 @@ uses it (this is the design's "plain-language" rule in code).
   `certificats/{numero}`, `demandes` (+ `compensations`), `appels`, `stock/niveaux`
   (+ `stock/niveaux/flux` later via SSE).
 
+**Gateway layer (S1-02/S1-10)**
+
+```
+core/config/app_config.dart      USE_MOCKS + API_BASE_URL + timeouts
+core/network/api_client.dart     Dio, bearer token, timeout, error JSON -> ApiError
+core/network/network_providers   one shared ApiClient
+core/session/donor_session.dart  the donorId assigned by POST /donneurs
+data/remote/donneurs_api.dart    the contract paths of service-donneurs
+data/remote/live_*.dart          contract JSON -> app models
+```
+
+- Every provider chooses its implementation from `AppConfig.useMocks`; a screen
+  never imports `dio`.
+- Live today: donor registration + eligibility and the whole booking flow
+  (centres, slots, create/move/cancel appointment). The remaining screens need
+  contract fields that do not exist yet (staff board, CIN lookup, appeal
+  labels, stock places/thresholds); they are the `contract-gap` work of S1-10.
+
 ## 6. Theming
 
 `app/theme/tokens/` holds the values from `docs/tokens.md` as Dart constants; `app_theme.dart`

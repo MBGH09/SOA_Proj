@@ -38,6 +38,7 @@ class _RegisterDonorScreenState extends ConsumerState<RegisterDonorScreen> {
 
   DateTime? _birthDate;
   BloodGroup? _bloodGroup;
+  bool _premierDon = false;
   Map<String, String> _errors = const {};
   bool _submitting = false;
 
@@ -109,6 +110,7 @@ class _RegisterDonorScreenState extends ConsumerState<RegisterDonorScreen> {
               bloodGroup: _bloodGroup!,
               city: _city.text.trim(),
               phone: _phone.text.trim(),
+              premierDon: _premierDon,
             ),
           );
       if (!mounted) return;
@@ -292,6 +294,11 @@ class _RegisterDonorScreenState extends ConsumerState<RegisterDonorScreen> {
             textInputAction: TextInputAction.done,
             onChanged: (_) => _clear('phone'),
           ),
+          const SizedBox(height: AppSpacing.sm),
+          _FirstDonationField(
+            value: _premierDon,
+            onChanged: (value) => setState(() => _premierDon = value),
+          ),
           if (wide) ...[
             const SizedBox(height: AppSpacing.lg),
             AppFilledButton(
@@ -302,6 +309,61 @@ class _RegisterDonorScreenState extends ConsumerState<RegisterDonorScreen> {
             const _LegalNote(),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// `premierDon` (rule R2): the donor has never given blood.
+///
+/// The first-donation answer is what tells the service that a donor over 65 is
+/// `NON_ELIGIBLE` (`PREMIER_DON_APRES_65`); a returning donor of the same age
+/// can still donate. Without this field the rule cannot be applied.
+class _FirstDonationField extends StatelessWidget {
+  const _FirstDonationField({required this.value, required this.onChanged});
+
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = AppTypography.textTheme;
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => onChanged(!value),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: 32,
+              child: Checkbox(
+                value: value,
+                onChanged: (next) => onChanged(next ?? false),
+                activeColor: AppColors.primary,
+                visualDensity: VisualDensity.compact,
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('This is my first donation', style: text.titleSmall),
+                  const SizedBox(height: 2),
+                  Text(
+                    'First-time donors can give blood up to 65 years old.',
+                    style: text.bodySmall?.copyWith(
+                      color: AppColors.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
