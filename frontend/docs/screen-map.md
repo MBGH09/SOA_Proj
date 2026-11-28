@@ -37,7 +37,7 @@ and `_web.dart` copies.
 | H1 | New request | 1440 + 390 | `/hospital/requests/new` | `new_request_screen.dart` | patient ref (R19), group, component, units (R11), urgency, local stock side card, shortage / 400 / 503 |
 | H2 | Requests list | 1440 + 390 | `/hospital/requests` | `requests_list_screen.dart` | All / Open / Reserved / In delivery / Delivered / Critical, search, 4 figures, empty / 503 |
 | H3 | Request detail | 1440 + 390 | `/hospital/requests/:id` | `request_detail_screen.dart` | reservation + source, order, delivery stages, compensation counter, add certificate (409 R26), correct by hand |
-| H4 | Stock dashboard | 1440 + 390 | `/hospital/stock` | `stock_dashboard_screen.dart` | place chips, Updating live, 4 figures, 8 × 3 board, legend, below-threshold list, 503 |
+| H4 | Stock dashboard | 1440 + 390 | `/hospital/stock` | `stock_dashboard_screen.dart` | place chips, snapshot timestamp, 4 figures, 8 × 3 board, legend, below-threshold list, 503 |
 
 ## Admin — `features/admin/presentation/screens/`
 

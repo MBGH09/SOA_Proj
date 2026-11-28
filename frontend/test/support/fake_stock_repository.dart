@@ -169,10 +169,41 @@ class FakeStockRepository implements StockRepository {
       );
     }
 
-    return _thresholds[siteId] = ThresholdSnapshot(
+    _thresholds[siteId] = ThresholdSnapshot(
       site: current.site,
       rules: saved,
       audit: audit,
+    );
+    _applyThresholds(siteId, saved);
+    return _thresholds[siteId]!;
+  }
+
+  /// Mirrors the mock: a saved rule rewrites the cached board so H4 and A1
+  /// agree on the next read.
+  void _applyThresholds(String siteId, List<ThresholdRule> rules) {
+    final stock = _snapshots[siteId];
+    if (stock == null) return;
+    final levels = <StockLevel>[];
+    for (final level in stock.levels) {
+      final rule = rules.where(
+        (item) =>
+            item.bloodGroup == level.bloodGroup &&
+            item.component == level.component,
+      );
+      levels.add(
+        rule.isEmpty ? level : level.withThreshold(rule.first.threshold),
+      );
+    }
+    _snapshots[siteId] = StockSnapshot(
+      site: stock.site,
+      levels: levels,
+      stats: StockStats(
+        available: stock.stats.available,
+        reserved: stock.stats.reserved,
+        inQualification: stock.stats.inQualification,
+        belowThreshold: levels.where((level) => level.isLow).length,
+      ),
+      updatedAt: stock.updatedAt,
     );
   }
 

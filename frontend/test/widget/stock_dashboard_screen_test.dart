@@ -72,6 +72,9 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('2 of 8'), findsOneWidget);
+    // The figures come from a snapshot, not a stream: the badge dates it.
+    expect(find.text('Updated 10:24'), findsOneWidget);
+    expect(find.text('Updating live'), findsNothing);
   });
 
   testWidgets('another place reloads the board', (tester) async {

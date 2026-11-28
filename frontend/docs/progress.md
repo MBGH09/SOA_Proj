@@ -2,6 +2,48 @@
 
 Keep this list current — one line per FigCraft screen.
 
+## Review fixes (frontend review, current)
+
+- [x] **P0 R1/R2** — age window is 18–70; the form sends `premierDon`; a
+      first-time donor over 65 is `NON_ELIGIBLE` (`PREMIER_DON_APRES_65`) and a
+      returning donor of the same age stays eligible.
+- [x] **P1 slots** — `slot_days*.json` and `centre_slots.json` use `dayOffset`;
+      the mock maps them to the next 7 days (staff: today + 6).
+- [x] **P1 routes** — no placeholder route remains; `/donor/stock` shows the
+      stock dashboard.
+- [x] **P1 API layer** — shared `ApiClient` + `data/remote/` contract calls +
+      `USE_MOCKS` switch; donor and appointment flows have a live path.
+- [ ] **P1 React/Vite** — still a deviation (the app is Flutter); recorded in
+      the README and awaiting either a port or an explicit acceptance.
+
+## Review fixes, second pass
+
+- [x] **P1 certificate check (S6-08)** — `addCompensation` verifies the number
+      against the certificate service instead of accepting any `CERT-…` shape.
+      A known but invalid certificate is refused (`CERTIFICATE_NOT_VALID`), and
+      the answers follow `demandes.yaml` (400 for a number the service does not
+      know, 503 when `service-donneurs` is down).
+- [x] **P1 certificate counts once (R26)** — the check walks every request, so
+      a number used on another request is a 409, not a second count.
+- [x] **P1 critical ETA (R15)** — `RequestUrgency.deliveryMinutes(source)` gives
+      a `CRITIQUE` request a shorter estimate than a normal one (and a closer
+      supply source a shorter one still), instead of a single 45-minute
+      constant.
+- [x] **P1 staff slots are bookable (R21)** — `MockAppointmentRepository` keeps
+      the created slots in one store and merges them into `days()`, so a slot
+      opened in C5 appears on `/donor/book` and can be selected.
+- [x] **P1 rest countdown (R9)** — C3 recomputes the minutes left from
+      `restEndsAt` and a ticker while the screen is open; the mock anchors the
+      rest window to the clock, so the visit can reach `TERMINE`. The seeded
+      visits keep their old window, so `?state=rest` can be ended at once for a
+      demo.
+- [x] **P2 no false "live" claim (S1-06/S1-11)** — H4 shows
+      `Updated HH:MM` (with the date when the snapshot is older) from
+      `updatedAt` instead of an unconditional "Updating live" badge.
+- [x] **P2 thresholds reach the board (A1 → H4)** — saving a threshold rewrites
+      the cached stock snapshot (threshold, alert, below-threshold count) and
+      A1 invalidates the board provider.
+
 ## Foundation
 
 - [x] Flutter project (Android / iOS / Web), dependencies, folder structure
@@ -53,6 +95,15 @@ Keep this list current — one line per FigCraft screen.
 
 ## Known follow-ups
 
+- The registration body now sends `premierDon`, but `DonneurRequest` in
+  `donneurs.yaml` does not declare it. Add it to the request contract, otherwise
+  a returning donor's answer cannot reach the service (and every POST looks like
+  a first donation).
+- `RendezVous` carries `creneauId`, not the slot start. The live appointment
+  list resolves it from the slots it has seen (a window around today); add
+  `debut`/`fin` to `RendezVous` or a `GET /creneaux/{id}` so a cold page load can
+  show the real date.
+
 - 02 · Register adds a **National ID (CIN)** field that is not in the FigCraft frame. The
   contract needs it: a duplicate CIN is the 409 case (rule R5). Mock CIN `12345678` always
   returns 409, so the conflict state can be reviewed by hand.
@@ -100,7 +151,11 @@ Keep this list current — one line per FigCraft screen.
   adds it or the row is dropped.
 - 08 · `?state=valid|invalid|not-found|unavailable` is a demo control that prefills the number
   of the frame and short-circuits the lookup.
-- Replace the mock repository bindings with the Gateway client when the backend is ready.
+- The donor and appointment repositories already switch to the Gateway with
+  `--dart-define=USE_MOCKS=false`. The other repositories stay on the mock until
+  their contracts carry the fields the screens use: staff board/today, CIN
+  lookup, appeal labels, stock places and thresholds. File them as
+  `contract-gap` issues (S1-10) and move each provider across once fixed.
 - C1 · The contract records reception when the visit is created (`POST /dons`), which is
   `VisitRepository.start`. A walk-in that is already sitting at `ACCUEIL` is completed by the
   extra `recordReception(visitId, cin, questionnaire)`, which moves it to

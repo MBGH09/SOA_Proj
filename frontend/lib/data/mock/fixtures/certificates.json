@@ -37,6 +37,13 @@
       "date": "2026-06-03",
       "centre": "CHU Habib Bourguiba",
       "autorite": "CNTS"
+    },
+    {
+      "numeroCertificat": "CERT-2026-000999",
+      "valide": true,
+      "date": "2026-11-05",
+      "centre": "CRTS Sfax",
+      "autorite": "CNTS"
     }
   ]
 }

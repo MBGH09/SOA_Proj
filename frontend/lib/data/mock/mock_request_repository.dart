@@ -7,7 +7,10 @@ import '../../core/time/clock.dart';
 import '../models/blood_component.dart';
 import '../models/blood_group.dart';
 import '../models/blood_request.dart';
+import '../models/certificate.dart';
+import '../repositories/certificate_repository.dart';
 import '../repositories/request_repository.dart';
+import 'mock_certificate_repository.dart';
 
 /// In-memory Demandes service for the hospital screens.
 ///
@@ -16,9 +19,14 @@ import '../repositories/request_repository.dart';
 /// repository anchors those to [Clock]. The list therefore keeps reading
 /// "12 min ago" and "created today at 08:40" whenever the demo runs.
 class MockRequestRepository implements RequestRepository {
-  MockRequestRepository(this._clock);
+  MockRequestRepository(this._clock, {CertificateRepository? certificates})
+    : _certificates = certificates ?? MockCertificateRepository();
 
   final Clock _clock;
+
+  /// The Donneurs service the contract calls before counting a certificate
+  /// (`GET /certificats/{numero}`, S6-08).
+  final CertificateRepository _certificates;
 
   List<BloodRequest>? _requests;
   RequestSummary? _summary;
@@ -101,7 +109,7 @@ class MockRequestRepository implements RequestRepository {
         null => null,
       },
       deliveryTo: 'This hospital · blood bank',
-      estimatedMinutes: reserved ? 45 : null,
+      estimatedMinutes: reserved ? draft.urgency.deliveryMinutes(source) : null,
       deliveryStage: reserved ? DeliveryStage.reserved : null,
     );
     _sequence++;
@@ -204,7 +212,7 @@ class MockRequestRepository implements RequestRepository {
       throw const ApiError(status: 404, message: 'REQUEST_NOT_FOUND');
     }
     final request = list[index];
-    final number = certificateNumber.trim();
+    final number = certificateNumber.trim().toUpperCase();
     final asked = request.compensationRequested;
 
     if (asked == null) {
@@ -223,10 +231,9 @@ class MockRequestRepository implements RequestRepository {
         fieldErrors: {'certificate': 'Enter the certificate number.'},
       );
     }
-    if (variant == 'invalid-certificate' ||
-        !RegExp(r'^CERT-\d{4}-\d+$').hasMatch(number)) {
+    if (variant == 'invalid-certificate') {
       throw const ApiError(
-        status: 404,
+        status: 400,
         message: 'CERTIFICATE_NOT_FOUND',
         fieldErrors: {
           'certificate':
@@ -234,7 +241,14 @@ class MockRequestRepository implements RequestRepository {
         },
       );
     }
-    if (request.certificates.any((item) => item.number == number)) {
+
+    // R26: a number counts once for the whole service, not once per request.
+    final used = <String>{
+      for (final item in list)
+        for (final certificate in item.certificates)
+          certificate.number.toUpperCase(),
+    };
+    if (used.contains(number)) {
       throw const ApiError(
         status: 409,
         message: 'CERTIFICATE_ALREADY_USED',
@@ -244,6 +258,31 @@ class MockRequestRepository implements RequestRepository {
         },
       );
     }
+
+    // S6-08: the number is checked against the certificate service before the
+    // counter moves. A syntactically valid number is not a donation.
+    final verification = await _verify(number);
+    if (verification == null) {
+      throw const ApiError(
+        status: 400,
+        message: 'CERTIFICATE_NOT_FOUND',
+        fieldErrors: {
+          'certificate':
+              'We could not find that certificate. Check the number.',
+        },
+      );
+    }
+    if (!verification.valid) {
+      throw const ApiError(
+        status: 400,
+        message: 'CERTIFICATE_NOT_VALID',
+        fieldErrors: {
+          'certificate':
+              'That certificate is not valid, so it cannot be counted.',
+        },
+      );
+    }
+
     if (request.compensationReceived >= asked) {
       throw const ApiError(
         status: 400,
@@ -344,6 +383,17 @@ class MockRequestRepository implements RequestRepository {
     );
     final document = jsonDecode(raw) as Map<String, dynamic>;
     return RequestSummary.fromJson(document['summary'] as Map<String, dynamic>);
+  }
+
+  /// The certificate as the Donneurs service sees it, or null when the number
+  /// does not exist (`GET /certificats/{numero}`, S6-08).
+  Future<CertificateVerification?> _verify(String number) async {
+    try {
+      return await _certificates.verify(number);
+    } on ApiError catch (error) {
+      if (error.status == 404) return null;
+      rethrow;
+    }
   }
 
   /// Units of one group + component at one place, from the stock fixture.

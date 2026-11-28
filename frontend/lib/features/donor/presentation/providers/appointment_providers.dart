@@ -1,16 +1,30 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/config/app_config.dart';
+import '../../../../core/network/network_providers.dart';
 import '../../../../core/providers/core_providers.dart';
+import '../../../../core/session/donor_session.dart';
 import '../../../../data/mock/mock_appointment_repository.dart';
 import '../../../../data/models/appointment.dart';
 import '../../../../data/models/appointment_summary.dart';
 import '../../../../data/models/centre.dart';
 import '../../../../data/models/slot.dart';
+import '../../../../data/remote/donneurs_api.dart';
+import '../../../../data/remote/live_appointment_repository.dart';
 import '../../../../data/repositories/appointment_repository.dart';
 
-final appointmentRepositoryProvider = Provider<AppointmentRepository>(
-  (ref) => MockAppointmentRepository(),
-);
+/// Centres, slots and appointments: mocks by default, the Gateway when
+/// `--dart-define=USE_MOCKS=false` (S1-02/S1-10).
+final appointmentRepositoryProvider = Provider<AppointmentRepository>((ref) {
+  if (AppConfig.useMocks) {
+    return MockAppointmentRepository(clock: ref.watch(clockProvider));
+  }
+  return LiveAppointmentRepository(
+    DonneursApi(ref.watch(apiClientProvider)),
+    ref.watch(donorSessionProvider),
+    clock: ref.watch(clockProvider),
+  );
+});
 
 final upcomingAppointmentsProvider = FutureProvider<List<Appointment>>(
   (ref) => ref.watch(appointmentRepositoryProvider).upcoming(),

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -7,6 +9,7 @@ import '../../../../app/theme/tokens/spacing_tokens.dart';
 import '../../../../app/theme/tokens/typography_tokens.dart';
 import '../../../../core/errors/api_error.dart';
 import '../../../../core/format/formatters.dart';
+import '../../../../core/providers/core_providers.dart';
 import '../../../../data/models/certificate.dart';
 import '../../../../data/models/visit.dart';
 import '../../../../shared/widgets/app_badge.dart';
@@ -96,11 +99,7 @@ class _Visit extends StatelessWidget {
               SizedBox(width: 410, child: _StepsCard(visit: visit)),
               const SizedBox(width: AppSpacing.xxl),
               Expanded(
-                child: _StepPanel(
-                  visit: visit,
-                  wide: true,
-                  variant: variant,
-                ),
+                child: _StepPanel(visit: visit, wide: true, variant: variant),
               ),
             ],
           )
@@ -159,9 +158,7 @@ class _StepsCard extends StatelessWidget {
             ),
           Text(
             'A step cannot be skipped or repeated.',
-            style: text.bodySmall?.copyWith(
-              color: AppColors.onSurfaceVariant,
-            ),
+            style: text.bodySmall?.copyWith(color: AppColors.onSurfaceVariant),
           ),
         ],
       ),
@@ -322,9 +319,7 @@ class _PanelCard extends StatelessWidget {
           const SizedBox(height: AppSpacing.sm),
           Text(
             description,
-            style: text.bodyMedium?.copyWith(
-              color: AppColors.onSurfaceVariant,
-            ),
+            style: text.bodyMedium?.copyWith(color: AppColors.onSurfaceVariant),
           ),
           const SizedBox(height: AppSpacing.lg),
           ...body,
@@ -596,7 +591,9 @@ class _InterviewPanelState extends ConsumerState<_InterviewPanel> {
           runSpacing: AppSpacing.sm,
           children: [
             AppChip(
-              label: wide ? VisitDecision.fit.label : VisitDecision.fit.shortLabel,
+              label: wide
+                  ? VisitDecision.fit.label
+                  : VisitDecision.fit.shortLabel,
               selected: _decision == VisitDecision.fit,
               onTap: () => setState(() => _decision = VisitDecision.fit),
             ),
@@ -658,11 +655,7 @@ class _InterviewPanelState extends ConsumerState<_InterviewPanel> {
       );
       final result = await ref
           .read(visitRepositoryProvider)
-          .recordInterview(
-            widget.visit.id,
-            interview,
-            variant: widget.variant,
-          );
+          .recordInterview(widget.visit.id, interview, variant: widget.variant);
       _refresh(ref);
       if (!mounted) return;
       showAppSnack(
@@ -683,7 +676,8 @@ class _InterviewPanelState extends ConsumerState<_InterviewPanel> {
     final confirmed = await showAppConfirm(
       context,
       title: 'Refuse this visit?',
-      message: 'An unfit decision ends the visit as REFUSE. There is no '
+      message:
+          'An unfit decision ends the visit as REFUSE. There is no '
           'collection and no certificate.',
       confirmLabel: 'Refuse visit',
       destructive: true,
@@ -841,12 +835,30 @@ class _RestPanel extends ConsumerStatefulWidget {
 
 class _RestPanelState extends ConsumerState<_RestPanel> {
   bool _submitting = false;
+  Timer? _ticker;
+
+  @override
+  void initState() {
+    super.initState();
+    // R9: the rest is a wall-clock window. The value the service sent once is
+    // not refreshed by anyone, so the panel recomputes the minutes left while
+    // it is open instead of leaving the button disabled forever.
+    _ticker = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final wide = widget.wide;
     final visit = widget.visit;
-    final left = visit.restMinutesLeft ?? 0;
+    final left = _minutesLeft(visit, ref.watch(clockProvider).now());
     final canEnd = left <= 0;
 
     return _PanelCard(
@@ -870,10 +882,7 @@ class _RestPanelState extends ConsumerState<_RestPanel> {
                   ? '—'
                   : AppFormatters.time(visit.restEndsAt!),
             ),
-            AppDetailEntry(
-              label: 'MINUTES LEFT',
-              value: '$left',
-            ),
+            AppDetailEntry(label: 'MINUTES LEFT', value: '$left'),
           ],
           tabular: true,
         ),
@@ -901,6 +910,18 @@ class _RestPanelState extends ConsumerState<_RestPanel> {
     );
   }
 
+  /// Minutes of rest still to run at [now].
+  ///
+  /// `restEndsAt` wins when the service sent it; `restMinutesLeft` is only the
+  /// fallback for an answer that carries no window.
+  int _minutesLeft(Visit visit, DateTime now) {
+    final endsAt = visit.restEndsAt;
+    if (endsAt == null) return visit.restMinutesLeft ?? 0;
+    final seconds = endsAt.difference(now).inSeconds;
+    if (seconds <= 0) return 0;
+    return (seconds / 60).ceil();
+  }
+
   Future<void> _end() async {
     setState(() => _submitting = true);
     try {
@@ -919,7 +940,10 @@ class _RestPanelState extends ConsumerState<_RestPanel> {
           );
       _refresh(ref);
       if (!mounted) return;
-      showAppSnack(context, 'Visit complete. The certificate is being prepared.');
+      showAppSnack(
+        context,
+        'Visit complete. The certificate is being prepared.',
+      );
     } on ApiError catch (error) {
       if (!mounted) return;
       showAppSnack(context, apiMessageFor(error), tone: AppSnackTone.critical);
@@ -953,7 +977,10 @@ class _CompletedPanel extends StatelessWidget {
               label: 'NATIONAL DONATION N°',
               value: visit.nationalDonationNumber ?? '—',
             ),
-            AppDetailEntry(label: 'VOLUME', value: '${visit.volumeMl ?? 450} ml'),
+            AppDetailEntry(
+              label: 'VOLUME',
+              value: '${visit.volumeMl ?? 450} ml',
+            ),
             AppDetailEntry(
               label: 'CERTIFICATE',
               value: issued ? 'Issued' : 'Preparing',

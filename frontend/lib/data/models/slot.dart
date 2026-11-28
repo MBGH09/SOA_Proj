@@ -81,10 +81,28 @@ class SlotDay {
   /// Share of the day that is taken, 0 to 1.
   double get fill => places == 0 ? 0 : (booked / places).clamp(0, 1).toDouble();
 
-  factory SlotDay.fromJson(Map<String, dynamic> json) => SlotDay(
-    date: DateTime.parse(json['date'] as String),
-    times: (json['times'] as List<dynamic>)
-        .map((item) => SlotTime.fromJson(item as Map<String, dynamic>))
-        .toList(growable: false),
-  );
+  /// Reads a day of slots.
+  ///
+  /// A fixture can carry an absolute `date`, or a `dayOffset` counted from
+  /// [today]. The mock booking fixtures use `dayOffset` so the demo always
+  /// offers the next seven days instead of a frozen week that goes stale.
+  factory SlotDay.fromJson(Map<String, dynamic> json, {DateTime? today}) {
+    final rawDate = json['date'] as String?;
+    final offset = json['dayOffset'] as int?;
+    final DateTime date;
+    if (rawDate != null) {
+      date = DateTime.parse(rawDate);
+    } else if (offset != null) {
+      final base = today ?? DateTime.now();
+      date = DateTime(base.year, base.month, base.day + offset);
+    } else {
+      throw ArgumentError('A slot day needs a date or a dayOffset.');
+    }
+    return SlotDay(
+      date: date,
+      times: (json['times'] as List<dynamic>)
+          .map((item) => SlotTime.fromJson(item as Map<String, dynamic>))
+          .toList(growable: false),
+    );
+  }
 }

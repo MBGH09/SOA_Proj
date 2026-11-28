@@ -33,6 +33,27 @@ enum RequestUrgency {
 
   bool get isCritical => this == RequestUrgency.critical;
 
+  /// The delivery estimate of a reserved request (R15).
+  ///
+  /// A `CRITIQUE` request is an emergency and gets a shorter delay than a
+  /// normal one, and a closer source delivers sooner than the national
+  /// service. The mock used to answer a single 45-minute constant, so a
+  /// critical request showed the normal ETA.
+  int deliveryMinutes(SupplySource? source) {
+    final base = switch (this) {
+      RequestUrgency.critical => 15,
+      RequestUrgency.high => 30,
+      RequestUrgency.normal => 45,
+    };
+    final fromSource = switch (source) {
+      SupplySource.localBank => 0,
+      SupplySource.regionalCentre => 10,
+      SupplySource.nationalService => 25,
+      null => 0,
+    };
+    return base + fromSource;
+  }
+
   /// The line under the urgency chips when Critical is chosen (H1).
   static const String criticalNote =
       'Critical · this request is treated as an emergency and gets a shorter '

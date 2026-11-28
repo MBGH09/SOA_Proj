@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/services.dart' show rootBundle;
 
 import '../../core/errors/api_error.dart';
+import '../../core/time/clock.dart';
 import '../models/blood_group.dart';
 import '../models/centre_day.dart';
 import '../models/certificate.dart';
@@ -11,10 +12,15 @@ import '../repositories/visit_repository.dart';
 
 /// In-memory Donneurs service for the four-step donation visit.
 ///
-/// The mock session is frozen on 12 November 2026, the day of the design
-/// frames, and every action updates the in-memory visit, so a visit really
-/// walks from reception to the certificate while the demo runs.
+/// Every action updates the in-memory visit, so a visit really walks from
+/// reception to the certificate while the demo runs. The collection and the
+/// rest window are anchored to [Clock], so the 15-minute rest (R9) counts down
+/// from the moment the staff records the collection.
 class MockVisitRepository implements VisitRepository {
+  MockVisitRepository({this.clock = const SystemClock()});
+
+  final Clock clock;
+
   static const int minimumRestMinutes = 15;
   static const int volumePerDonationMl = 450;
 
@@ -125,10 +131,19 @@ class MockVisitRepository implements VisitRepository {
       rendezVousReference: rendezVousId,
       elapsedMinutes: 0,
       questionnaire: const [
-        VisitQuestion(label: 'Feels well today, no fever in the last 7 days', answer: true),
+        VisitQuestion(
+          label: 'Feels well today, no fever in the last 7 days',
+          answer: true,
+        ),
         VisitQuestion(label: 'Weighs at least 50 kg', answer: true),
-        VisitQuestion(label: 'No dental extraction in the last 7 days', answer: true),
-        VisitQuestion(label: 'No tattoo or piercing in the last 4 months', answer: true),
+        VisitQuestion(
+          label: 'No dental extraction in the last 7 days',
+          answer: true,
+        ),
+        VisitQuestion(
+          label: 'No tattoo or piercing in the last 4 months',
+          answer: true,
+        ),
       ],
     );
     visits[visit.id] = visit;
@@ -205,17 +220,19 @@ class MockVisitRepository implements VisitRepository {
     final current = await _requireVisit(visitId);
     _guardStep(current, VisitStep.collection, variant);
 
-    final collectedAt = DateTime(2026, 11, 12, 9, 41);
+    // The collection is over: the donor starts the 15-minute rest now, and the
+    // window is a real clock window so C3 can count it down (R9).
+    final now = clock.now();
+    final collectedAt = now.subtract(const Duration(minutes: 10));
     final collected = current.copyWith(
       step: VisitStep.rest,
       collectedAt: collectedAt,
       durationMinutes: collection.durationMinutes,
       volumeMl: collection.volumeMl,
-      nationalDonationNumber: 'NDN-2026-1188${current.id.substring(current.id.length - 2)}',
-      restStartedAt: collectedAt.add(Duration(minutes: 10)),
-      restEndsAt: collectedAt.add(
-        Duration(minutes: 10 + minimumRestMinutes),
-      ),
+      nationalDonationNumber:
+          'NDN-2026-1188${current.id.substring(current.id.length - 2)}',
+      restStartedAt: now,
+      restEndsAt: now.add(const Duration(minutes: minimumRestMinutes)),
       restMinutesLeft: minimumRestMinutes,
     );
     return (await _loadVisits())[visitId] = collected;
@@ -313,7 +330,8 @@ class MockVisitRepository implements VisitRepository {
         status: 409,
         message: 'WRONG_STEP',
         fieldErrors: {
-          'step': 'This step is not the current one. Reload to see the visit '
+          'step':
+              'This step is not the current one. Reload to see the visit '
               'as it stands.',
         },
       );
@@ -333,7 +351,8 @@ class MockVisitRepository implements VisitRepository {
     return groups[last % groups.length];
   }
 
-  Future<Visit> _requireVisit(String id) async {    final visit = (await _loadVisits())[id];
+  Future<Visit> _requireVisit(String id) async {
+    final visit = (await _loadVisits())[id];
     if (visit == null) {
       throw ApiError(status: 404, message: 'VISIT_NOT_FOUND: $id');
     }

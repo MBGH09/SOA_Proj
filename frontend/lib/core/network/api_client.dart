@@ -1,0 +1,139 @@
+import 'dart:convert';
+
+import 'package:dio/dio.dart';
+
+import '../config/app_config.dart';
+import '../errors/api_error.dart';
+
+/// The one HTTP client every resource client uses (step S1-02).
+///
+/// It owns the base URL, the timeouts, the bearer token and the translation of
+/// every failure into the app's [ApiError], so no screen or repository builds
+/// its own request. Timeouts are mandatory (review P0): a call can never hang.
+///
+/// Tests subclass it and override [get] / [post] / [patch], so a repository can
+/// be checked without a network.
+class ApiClient {
+  ApiClient({Dio? dio, String? baseUrl, this.token})
+    : baseUrl = baseUrl ?? AppConfig.apiBaseUrl,
+      _dio = dio ?? Dio();
+
+  final String baseUrl;
+  final Dio _dio;
+
+  /// Kept in memory only (S1-09); sending it is the client's job.
+  String? token;
+
+  Map<String, String> _headers({String accept = 'application/json'}) => {
+    'Accept': accept,
+    if (token != null) 'Authorization': 'Bearer $token',
+  };
+
+  Future<Object?> get(
+    String path, {
+    Map<String, dynamic>? query,
+    String accept = 'application/json',
+  }) => _send('GET', path, query: query, accept: accept);
+
+  Future<Object?> post(String path, {Object? body}) =>
+      _send('POST', path, body: body);
+
+  Future<Object?> patch(String path, {Object? body}) =>
+      _send('PATCH', path, body: body);
+
+  Future<Object?> delete(String path) => _send('DELETE', path);
+
+  /// The certificate PDF (`Accept: application/pdf`).
+  Future<List<int>> getBytes(
+    String path, {
+    String accept = 'application/pdf',
+  }) async {
+    try {
+      final response = await _dio.request<List<int>>(
+        '$baseUrl$path',
+        options: Options(
+          method: 'GET',
+          headers: _headers(accept: accept),
+          responseType: ResponseType.bytes,
+        ),
+      );
+      return response.data ?? const <int>[];
+    } on DioException catch (error) {
+      throw _asApiError(
+        error.response?.statusCode ?? _statusFor(error.type),
+        error.response?.data,
+        fallback: error.message,
+      );
+    }
+  }
+
+  Future<Object?> _send(
+    String method,
+    String path, {
+    Object? body,
+    Map<String, dynamic>? query,
+    String accept = 'application/json',
+  }) async {
+    try {
+      final response = await _dio.request<Object?>(
+        '$baseUrl$path',
+        data: body,
+        queryParameters: query,
+        options: Options(
+          method: method,
+          headers: _headers(accept: accept),
+          responseType: ResponseType.json,
+          validateStatus: (status) => status != null && status < 500,
+        ),
+      );
+      final status = response.statusCode ?? 0;
+      if (status >= 400) {
+        throw _asApiError(status, response.data);
+      }
+      return response.data;
+    } on DioException catch (error) {
+      throw _asApiError(
+        error.response?.statusCode ?? _statusFor(error.type),
+        error.response?.data,
+        fallback: error.message,
+      );
+    }
+  }
+
+  /// A timeout is a 504; anything else that never reached a service is a 503.
+  int _statusFor(DioExceptionType type) => switch (type) {
+    DioExceptionType.connectionTimeout ||
+    DioExceptionType.sendTimeout ||
+    DioExceptionType.receiveTimeout => 504,
+    _ => 503,
+  };
+
+  ApiError _asApiError(int status, Object? data, {String? fallback}) {
+    var payload = data;
+    if (payload is String) {
+      try {
+        payload = jsonDecode(payload);
+      } on FormatException {
+        // Keep the raw body as the message fallback.
+      }
+    }
+
+    var message = fallback ?? 'The service did not answer.';
+    final fieldErrors = <String, String>{};
+    if (payload is Map) {
+      final rawMessage = payload['message'] ?? payload['error'];
+      if (rawMessage != null) message = rawMessage.toString();
+      final rawFields = payload['fieldErrors'] ?? payload['errors'];
+      if (rawFields is Map) {
+        rawFields.forEach((key, value) {
+          if (value is String) {
+            fieldErrors['$key'] = value;
+          } else if (value is List && value.isNotEmpty) {
+            fieldErrors['$key'] = '${value.first}';
+          }
+        });
+      }
+    }
+    return ApiError(status: status, message: message, fieldErrors: fieldErrors);
+  }
+}

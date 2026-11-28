@@ -92,11 +92,50 @@ class MockStockRepository implements StockRepository {
       saved.add(rule.copyWith().withChange(who: 'You', at: now));
     }
 
-    return _thresholds[siteId] = ThresholdSnapshot(
+    final savedSnapshot = ThresholdSnapshot(
       site: current.site,
       rules: saved,
       audit: audit,
     );
+    _thresholds[siteId] = savedSnapshot;
+    _applyThresholds(siteId, saved);
+    return savedSnapshot;
+  }
+
+  /// Rewrites the cached stock snapshot with the saved rules, so the H4 board
+  /// and its below-threshold list agree with A1 on the next read.
+  void _applyThresholds(String siteId, List<ThresholdRule> rules) {
+    final stock = _snapshots[siteId];
+    if (stock == null) return;
+    final levels = [
+      for (final level in stock.levels)
+        switch (_ruleFor(rules, level)) {
+          final rule? => level.withThreshold(rule.threshold),
+          null => level,
+        },
+    ];
+    final below = levels.where((level) => level.isLow).length;
+    _snapshots[siteId] = StockSnapshot(
+      site: stock.site,
+      levels: levels,
+      stats: StockStats(
+        available: stock.stats.available,
+        reserved: stock.stats.reserved,
+        inQualification: stock.stats.inQualification,
+        belowThreshold: below,
+      ),
+      updatedAt: stock.updatedAt,
+    );
+  }
+
+  ThresholdRule? _ruleFor(List<ThresholdRule> rules, StockLevel level) {
+    for (final rule in rules) {
+      if (rule.bloodGroup == level.bloodGroup &&
+          rule.component == level.component) {
+        return rule;
+      }
+    }
+    return null;
   }
 
   Future<StockSite> _site(String siteId) async {

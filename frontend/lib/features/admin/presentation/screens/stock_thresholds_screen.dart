@@ -145,6 +145,8 @@ class _StockThresholdsScreenState extends ConsumerState<StockThresholdsScreen> {
       if (!mounted) return;
       setState(_draft.clear);
       ref.invalidate(thresholdsProvider);
+      // H4 reads the stock snapshot, so the saved rules must reach it too.
+      ref.invalidate(stockSnapshotProvider);
       showAppSnack(
         context,
         changed == 1

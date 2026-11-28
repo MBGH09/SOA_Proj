@@ -34,6 +34,7 @@ class FakeDonorRepository implements DonorRepository {
       bloodGroup: draft.bloodGroup,
       city: draft.city,
       phone: draft.phone,
+      premierDon: draft.premierDon,
     );
   }
 }

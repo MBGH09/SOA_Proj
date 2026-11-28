@@ -6,11 +6,18 @@ import '../../../../data/mock/mock_stock_repository.dart';
 import '../../../../data/models/blood_request.dart';
 import '../../../../data/models/stock_level.dart';
 import '../../../../data/repositories/request_repository.dart';
+import '../../../donor/presentation/providers/certificate_providers.dart';
 
 /// The Demo Demandes service. The clock seeds the fixture's relative dates, so
 /// "12 min ago" and "created today at 08:40" stay true whenever the demo runs.
+///
+/// A compensation number is checked against the certificate service, as the
+/// contract's `POST /demandes/{id}/compensations` does (S6-08).
 final requestRepositoryProvider = Provider<RequestRepository>(
-  (ref) => MockRequestRepository(ref.watch(clockProvider)),
+  (ref) => MockRequestRepository(
+    ref.watch(clockProvider),
+    certificates: ref.watch(certificateRepositoryProvider),
+  ),
 );
 
 /// Stock levels and thresholds, shared by H4 and the admin screens.

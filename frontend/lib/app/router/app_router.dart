@@ -20,14 +20,10 @@ import '../../features/hospital/presentation/screens/request_detail_screen.dart'
 import '../../features/hospital/presentation/screens/requests_list_screen.dart';
 import '../../features/hospital/presentation/screens/stock_dashboard_screen.dart';
 import '../../shared/layouts/app_shell.dart';
-import '../../shared/widgets/placeholder_screen.dart';
 
-GoRoute _placeholder(String path, String title) {
-  return GoRoute(
-    path: path,
-    builder: (context, state) => PlaceholderScreen(title: title),
-  );
-}
+/// Every route points at a real screen. There is no placeholder branch: the
+/// review of S1-03/S1-06 requires the stock route to be reachable, so the donor
+/// "Stock" item reuses the live dashboard (H4) under the donor shell.
 
 final appRouter = GoRouter(
   initialLocation: '/donor/appeals',
@@ -69,7 +65,10 @@ final appRouter = GoRouter(
           path: '/donor/verify',
           builder: (context, state) => const VerifyCertificateScreen(),
         ),
-        _placeholder('/donor/stock', 'Stock levels'),
+        GoRoute(
+          path: '/donor/stock',
+          builder: (context, state) => const StockDashboardScreen(),
+        ),
         // Centre staff
         GoRoute(
           path: '/centre/today',

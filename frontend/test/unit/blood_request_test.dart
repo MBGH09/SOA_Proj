@@ -21,13 +21,14 @@ void main() {
     int units = 3,
     BloodGroup group = BloodGroup.oNeg,
     BloodComponent component = BloodComponent.redCells,
+    RequestUrgency urgency = RequestUrgency.high,
   }) => BloodRequestDraft(
     patientRef: patientRef,
     reason: RequestReason.surgery,
     bloodGroup: group,
     component: component,
     units: units,
-    urgency: RequestUrgency.high,
+    urgency: urgency,
     note: 'Orthopaedic surgery',
   );
 
@@ -118,6 +119,28 @@ void main() {
     },
   );
 
+  test('a critical request gets a shorter ETA (R15)', () async {
+    final normal = await requests.create(
+      draft(
+        patientRef: 'P20260443',
+        group: BloodGroup.oNeg,
+        urgency: RequestUrgency.normal,
+      ),
+    );
+    final critical = await requests.create(
+      draft(
+        patientRef: 'P20260444',
+        group: BloodGroup.oNeg,
+        urgency: RequestUrgency.critical,
+      ),
+    );
+
+    // Both come from the regional CRTS, so only the urgency moves the ETA.
+    expect(normal.supplySource, SupplySource.regionalCentre);
+    expect(critical.supplySource, SupplySource.regionalCentre);
+    expect(critical.estimatedMinutes, lessThan(normal.estimatedMinutes!));
+  });
+
   test(
     'nobody can supply: shortage, and the request stays open (R16)',
     () async {
@@ -155,13 +178,34 @@ void main() {
     );
   });
 
-  test('an unknown certificate is a 404', () async {
+  test('a certificate the service does not know is a 400 (S6-08)', () async {
     final error = await failure(
-      () => requests.addCompensation('REQ-2026-0184', 'NOPE-1'),
+      () => requests.addCompensation('REQ-2026-0184', 'CERT-2025-999999'),
     );
 
-    expect(error.status, 404);
+    expect(error.status, 400);
+    expect(error.message, 'CERTIFICATE_NOT_FOUND');
     expect(error.fieldErrors, contains('certificate'));
+  });
+
+  test('a known but invalid certificate cannot be counted', () async {
+    final error = await failure(
+      () => requests.addCompensation('REQ-2026-0184', 'CERT-2026-000201'),
+    );
+
+    expect(error.status, 400);
+    expect(error.message, 'CERTIFICATE_NOT_VALID');
+    expect(error.fieldErrors, contains('certificate'));
+  });
+
+  test('a number used by another request counts once (R26)', () async {
+    // CERT-2026-000271 is already counted on REQ-2026-0179.
+    final error = await failure(
+      () => requests.addCompensation('REQ-2026-0184', 'CERT-2026-000271'),
+    );
+
+    expect(error.status, 409);
+    expect(error.message, 'CERTIFICATE_ALREADY_USED');
   });
 
   test('the counter can be corrected by hand, within what was asked', () async {

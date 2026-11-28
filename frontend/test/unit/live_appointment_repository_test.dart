@@ -1,0 +1,76 @@
+import 'package:blood_network/core/session/donor_session.dart';
+import 'package:blood_network/core/time/clock.dart';
+import 'package:blood_network/data/models/appointment.dart';
+import 'package:blood_network/data/remote/live_appointment_repository.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../support/fake_donneurs_api.dart';
+
+/// S1-02/S1-10: the booking flow reads the Gateway slots (next seven days) and
+/// books with the contract's `creneauId` and `canal = EN_LIGNE`.
+void main() {
+  final now = DateTime(2026, 11, 27, 9, 0);
+
+  Map<String, dynamic> slot({int id = 11}) => {
+    'id': id,
+    'centreId': 1,
+    'debut': '2026-11-28T09:00:00',
+    'fin': '2026-11-28T09:30:00',
+    'capacite': 4,
+    'placesRestantes': 2,
+  };
+
+  test('days build the next seven days from the contract slots', () async {
+    final api = FakeDonneursApi()
+      ..onCreneaux = (centreId, date) => [slot()];
+    final repository = LiveAppointmentRepository(
+      api,
+      DonorSession(),
+      clock: FrozenClock(now),
+    );
+
+    final days = await repository.days(centreId: '1');
+
+    expect(days.length, 7);
+    expect(days.first.date, DateTime(2026, 11, 28));
+    expect(days.first.times.single.start, '09:00');
+    expect(days.first.times.single.placesLeft, 2);
+  });
+
+  test('book sends the matching creneau and EN_LIGNE', () async {
+    final api = FakeDonneursApi();
+    api.centresResponse = [
+      {'id': 1, 'nom': 'CRTS Sfax', 'type': 'CRTS', 'ville': 'Sfax'},
+    ];
+    api.onCreneaux = (centreId, date) => [slot()];
+    api.onCreateAppointment = (body) {
+      expect(body['canal'], 'EN_LIGNE');
+      expect(body['creneauId'], 11);
+      expect(body['donneurId'], 7);
+      return {
+        'id': 99,
+        'donneurId': 7,
+        'centreId': 1,
+        'creneauId': 11,
+        'canal': 'EN_LIGNE',
+        'statut': 'PLANIFIE',
+      };
+    };
+    final session = DonorSession()..donorId = '7';
+    final repository = LiveAppointmentRepository(
+      api,
+      session,
+      clock: FrozenClock(now),
+    );
+
+    final appointment = await repository.book(
+      centreId: '1',
+      startsAt: DateTime(2026, 11, 28, 9, 0),
+    );
+
+    expect(appointment.id, 'RDV-99');
+    expect(appointment.centreName, 'CRTS Sfax');
+    expect(appointment.status, AppointmentStatus.planned);
+    expect(appointment.channel, BookingChannel.online);
+  });
+}

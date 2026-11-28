@@ -16,7 +16,7 @@ import '../../../donor/presentation/providers/appointment_providers.dart';
 const String centreId = 'C-SFAX';
 
 final visitRepositoryProvider = Provider<VisitRepository>(
-  (ref) => MockVisitRepository(),
+  (ref) => MockVisitRepository(clock: ref.watch(clockProvider)),
 );
 
 final deferralRepositoryProvider = Provider<DeferralRepository>(
@@ -33,12 +33,10 @@ final centreDayProvider = FutureProvider.family<CentreDay, String?>(
 );
 
 /// Every open visit by step (C2).
-final donationBoardProvider =
-    FutureProvider.family<List<BoardColumn>, String?>(
-      (ref, variant) =>
-          ref.watch(visitRepositoryProvider).board(variant: variant),
-      retry: noRetry,
-    );
+final donationBoardProvider = FutureProvider.family<List<BoardColumn>, String?>(
+  (ref, variant) => ref.watch(visitRepositoryProvider).board(variant: variant),
+  retry: noRetry,
+);
 
 /// One visit and the demo variant of its step (C3).
 typedef VisitQuery = ({String id, String? variant});

@@ -94,6 +94,32 @@ void main() {
     expect(again.audit.length, saved.audit.length);
   });
 
+  test('a saved threshold reaches the stock board (A1 → H4)', () async {
+    final before = await stock.snapshot('HOP-SFX-01');
+    expect(before.stats.belowThreshold, 6);
+
+    final thresholds = await stock.thresholds('HOP-SFX-01');
+    // O negative red cells sits at 2 with a threshold of 8: raising the
+    // threshold leaves it low, lowering it under 2 makes it "near".
+    final rules = thresholds.rules
+        .map(
+          (rule) =>
+              rule.bloodGroup == BloodGroup.oNeg &&
+                  rule.component == BloodComponent.redCells
+              ? rule.copyWith(threshold: 3)
+              : rule,
+        )
+        .toList(growable: false);
+    await stock.saveThresholds('HOP-SFX-01', rules);
+
+    final after = await stock.snapshot('HOP-SFX-01');
+    final level = after.levelFor(BloodGroup.oNeg, BloodComponent.redCells);
+
+    expect(level!.threshold, 3);
+    expect(level.alert, StockAlert.near);
+    expect(after.stats.belowThreshold, 5);
+  });
+
   test('an unknown place is a 404', () async {
     final error = await failure(() => stock.snapshot('NOPE'));
     expect(error.status, 404);

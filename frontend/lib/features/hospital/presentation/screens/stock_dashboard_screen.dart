@@ -7,6 +7,7 @@ import '../../../../app/theme/tokens/spacing_tokens.dart';
 import '../../../../app/theme/tokens/typography_tokens.dart';
 import '../../../../core/errors/api_error.dart';
 import '../../../../core/format/formatters.dart';
+import '../../../../core/providers/core_providers.dart';
 import '../../../../data/mock/mock_request_repository.dart';
 import '../../../../data/models/stock_level.dart';
 import '../../../../shared/widgets/app_badge.dart';
@@ -19,8 +20,10 @@ import '../widgets/stock_board.dart';
 
 /// H4 · Stock dashboard — Hospital (also the admin read-only view).
 ///
-/// Live levels for one place, the four figures, the 8 × 3 board and every
-/// level below its alert threshold.
+/// The levels of one place from the last snapshot: the four figures, the
+/// 8 × 3 board and every level below its alert threshold. There is no stream
+/// yet (S1-06/S1-11), so the screen says when the snapshot was taken and the
+/// pull-to-refresh reloads it.
 class StockDashboardScreen extends ConsumerStatefulWidget {
   const StockDashboardScreen({super.key});
 
@@ -40,6 +43,11 @@ class _StockDashboardScreenState extends ConsumerState<StockDashboardScreen> {
     final snapshot = ref.watch(
       stockSnapshotProvider((siteId: _siteId, variant: variant)),
     );
+    final updatedAt = switch (snapshot) {
+      AsyncData(:final value) => value.updatedAt,
+      _ => null,
+    };
+    final now = ref.watch(clockProvider).now();
 
     return RefreshIndicator(
       onRefresh: () async {
@@ -66,8 +74,9 @@ class _StockDashboardScreenState extends ConsumerState<StockDashboardScreen> {
               wide: wide,
               title: 'Stock',
               subtitle:
-                  'Live levels for every place, blood group and component. '
-                  'Each level is compared with its alert threshold.',
+                  'Stock levels for every place, blood group and component, '
+                  'from the latest snapshot. Each level is compared with its '
+                  'alert threshold.',
             ),
             const SizedBox(height: AppSpacing.lg),
             sites.when(
@@ -86,6 +95,9 @@ class _StockDashboardScreenState extends ConsumerState<StockDashboardScreen> {
                 places: places,
                 selectedId: _siteId,
                 wide: wide,
+                updatedLabel: updatedAt == null
+                    ? null
+                    : _updatedLabel(updatedAt, now),
                 onSelected: (id) => setState(() => _siteId = id),
               ),
             ),
@@ -122,12 +134,17 @@ class _Places extends StatelessWidget {
     required this.places,
     required this.selectedId,
     required this.wide,
+    required this.updatedLabel,
     required this.onSelected,
   });
 
   final List<StockSite> places;
   final String selectedId;
   final bool wide;
+
+  /// `Updated 12 Nov · 10:24` — when the snapshot was taken, or null while it
+  /// is still loading.
+  final String? updatedLabel;
   final ValueChanged<String> onSelected;
 
   @override
@@ -145,18 +162,18 @@ class _Places extends StatelessWidget {
       ],
     );
 
-    final live = const AppBadge(
-      label: 'Updating live',
-      tone: AppBadgeTone.success,
-    );
+    // The dashboard reads a snapshot, not a stream: the badge dates the
+    // figures instead of claiming they update by themselves.
+    final stamp = updatedLabel == null
+        ? null
+        : AppBadge(label: updatedLabel!, tone: AppBadgeTone.neutral);
 
     if (!wide) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           chips,
-          const SizedBox(height: AppSpacing.md),
-          live,
+          if (stamp != null) ...[const SizedBox(height: AppSpacing.md), stamp],
         ],
       );
     }
@@ -165,10 +182,21 @@ class _Places extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Expanded(child: chips),
-        live,
+        ?stamp,
       ],
     );
   }
+}
+
+/// `Updated 09:12` for today, `Updated 12 Nov · 09:12` for an older snapshot.
+String _updatedLabel(DateTime updatedAt, DateTime now) {
+  final today =
+      updatedAt.year == now.year &&
+      updatedAt.month == now.month &&
+      updatedAt.day == now.day;
+  return today
+      ? 'Updated ${AppFormatters.time(updatedAt)}'
+      : 'Updated ${AppFormatters.dayMonthTime(updatedAt)}';
 }
 
 class _Board extends StatelessWidget {

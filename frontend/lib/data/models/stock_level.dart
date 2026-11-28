@@ -28,6 +28,16 @@ enum StockAlert {
     }
     return StockAlert.inStock;
   }
+
+  /// The alert of a quantity against its threshold, following the fixture
+  /// rule: at or above the threshold is in stock, at least 60 % of it is near,
+  /// anything lower is low.
+  static StockAlert forLevel(int quantity, int threshold) {
+    if (threshold <= 0) return StockAlert.inStock;
+    if (quantity >= threshold) return StockAlert.inStock;
+    if (quantity * 5 >= threshold * 3) return StockAlert.near;
+    return StockAlert.low;
+  }
 }
 
 /// One place that holds stock: the hospital's own bank, a CRTS, the CNTS.
@@ -70,6 +80,18 @@ class StockLevel {
 
   /// True when the level sits below its own threshold.
   bool get isLow => alert == StockAlert.low;
+
+  /// The same level under a new alert threshold, with its alert recomputed.
+  ///
+  /// Saving A1 must move the H4 board too: the snapshot cached the old
+  /// threshold, so a saved rule never reached the dashboard.
+  StockLevel withThreshold(int threshold) => StockLevel(
+    bloodGroup: bloodGroup,
+    component: component,
+    quantity: quantity,
+    threshold: threshold,
+    alert: StockAlert.forLevel(quantity, threshold),
+  );
 
   factory StockLevel.fromJson(Map<String, dynamic> json) => StockLevel(
     bloodGroup:

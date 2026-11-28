@@ -24,14 +24,19 @@ abstract final class DonorValidators {
     return null;
   }
 
-  /// Age must be between 18 and 65 (rules R1, R2).
+  /// Age must be between 18 and 70 (rule R1).
+  ///
+  /// The first-donation rule (R2) is not a form error: a first-time donor over
+  /// 65 can still register for a physician review, and eligibility answers
+  /// `NON_ELIGIBLE` with `PREMIER_DON_APRES_65`. Only the hard age window of
+  /// R1 is checked here.
   static String? dateOfBirth(DateTime? value, {DateTime? now}) {
     if (value == null) return 'Choose your date of birth.';
     final today = now ?? DateTime.now();
     if (value.isAfter(today)) return 'The date cannot be in the future.';
     final age = _ageAt(value, today);
     if (age < 18) return 'You must be at least 18 to donate.';
-    if (age > 65) return 'Donations are accepted up to 65 years old.';
+    if (age > 70) return 'Donations are accepted up to 70 years old.';
     return null;
   }
 

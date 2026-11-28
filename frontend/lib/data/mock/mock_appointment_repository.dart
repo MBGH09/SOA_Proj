@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/services.dart' show rootBundle;
 
 import '../../core/errors/api_error.dart';
+import '../../core/time/clock.dart';
 import '../models/appointment.dart';
 import '../models/appointment_summary.dart';
 import '../models/centre.dart';
@@ -14,19 +15,28 @@ import '../repositories/appointment_repository.dart';
 /// Bookings, moves and cancellations change the in-memory list only, so the
 /// demo behaves like a real session without a backend.
 class MockAppointmentRepository implements AppointmentRepository {
+  MockAppointmentRepository({this.clock = const SystemClock()});
+
+  final Clock clock;
+
   List<Appointment>? _upcoming;
   List<Appointment>? _past;
   AppointmentSummary? _summary;
   List<Centre>? _centres;
   List<SlotDay>? _centreDays;
+
+  /// Slots the staff created in this session, by day.
+  ///
+  /// One store feeds both the centre schedule (`centreDays`) and the donor
+  /// booking (`days`), so a slot opened in C5 can be booked from home (R21)
+  /// instead of living only in the staff table.
+  final Map<DateTime, List<SlotTime>> _created = {};
   int _sequence = 460;
 
   @override
   Future<List<Appointment>> upcoming() async {
     await _latency();
-    return List<Appointment>.unmodifiable(
-      _upcoming ??= await _loadAppointments('upcoming'),
-    );
+    return List<Appointment>.unmodifiable(await _upcomingList());
   }
 
   @override
@@ -40,8 +50,16 @@ class MockAppointmentRepository implements AppointmentRepository {
   @override
   Future<AppointmentSummary> summary() async {
     await _latency();
-    return _summary ??= AppointmentSummary.fromJson(
-      (await _loadDocument())['summary'] as Map<String, dynamic>,
+    final cached = _summary;
+    if (cached != null) return cached;
+    final raw = (await _loadDocument())['summary'] as Map<String, dynamic>;
+    final upcoming = await _upcomingList();
+    return _summary = AppointmentSummary(
+      totalDonations: raw['totalDonations'] as int,
+      lastDonation: DateTime.parse(raw['lastDonation'] as String),
+      nextAt: upcoming.isEmpty ? null : upcoming.first.startsAt,
+      activeDeferral: raw['activeDeferral'] as String?,
+      certificateReady: raw['certificateReady'] as bool? ?? false,
     );
   }
 
@@ -49,7 +67,9 @@ class MockAppointmentRepository implements AppointmentRepository {
   Future<List<Centre>> centres() async {
     await _latency();
     if (_centres != null) return List<Centre>.unmodifiable(_centres!);
-    final raw = await rootBundle.loadString('lib/data/mock/fixtures/centres.json');
+    final raw = await rootBundle.loadString(
+      'lib/data/mock/fixtures/centres.json',
+    );
     final centres = (jsonDecode(raw) as List<dynamic>)
         .map((item) => Centre.fromJson(item as Map<String, dynamic>))
         .toList(growable: false);
@@ -64,10 +84,19 @@ class MockAppointmentRepository implements AppointmentRepository {
   }) async {
     await _latency();
     final name = forMove ? 'slot_days_move' : 'slot_days';
-    final raw = await rootBundle.loadString('lib/data/mock/fixtures/$name.json');
-    return (jsonDecode(raw) as List<dynamic>)
-        .map((item) => SlotDay.fromJson(item as Map<String, dynamic>))
+    final raw = await rootBundle.loadString(
+      'lib/data/mock/fixtures/$name.json',
+    );
+    // The fixtures carry `dayOffset`, not a frozen date, so the booking flow
+    // always offers the next seven days (S1-01) whenever the demo runs.
+    final today = clock.now();
+    final days = (jsonDecode(raw) as List<dynamic>)
+        .map(
+          (item) =>
+              SlotDay.fromJson(item as Map<String, dynamic>, today: today),
+        )
         .toList(growable: false);
+    return _withCreatedSlots(days);
   }
 
   @override
@@ -103,10 +132,7 @@ class MockAppointmentRepository implements AppointmentRepository {
           fieldErrors: {'capacity': 'A slot needs at least one place.'},
         );
       case 'unavailable':
-        throw const ApiError(
-          status: 503,
-          message: 'SLOT_SERVICE_UNAVAILABLE',
-        );
+        throw const ApiError(status: 503, message: 'SLOT_SERVICE_UNAVAILABLE');
     }
 
     final times = _hourly(from, to, capacity);
@@ -123,7 +149,8 @@ class MockAppointmentRepository implements AppointmentRepository {
     final dates = switch (repeat) {
       SlotRepeat.single => [date],
       SlotRepeat.daily => [
-        for (var i = 0; i < 7; i++) DateTime(date.year, date.month, date.day + i),
+        for (var i = 0; i < 7; i++)
+          DateTime(date.year, date.month, date.day + i),
       ],
       SlotRepeat.weekly => [
         for (var i = 0; i < 4; i++)
@@ -147,6 +174,7 @@ class MockAppointmentRepository implements AppointmentRepository {
       } else {
         days.add(SlotDay(date: day, times: times));
       }
+      _remember(day, times);
     }
     days.sort((a, b) => a.date.compareTo(b.date));
     return SlotDay(date: date, times: times);
@@ -176,7 +204,7 @@ class MockAppointmentRepository implements AppointmentRepository {
       volumeMl: 450,
       status: AppointmentStatus.planned,
     );
-    (_upcoming ??= await _loadAppointments('upcoming')).add(appointment);
+    (await _upcomingList()).add(appointment);
     return appointment;
   }
 
@@ -188,7 +216,7 @@ class MockAppointmentRepository implements AppointmentRepository {
   }) async {
     await _latency();
     _guard(variant);
-    final list = _upcoming ??= await _loadAppointments('upcoming');
+    final list = await _upcomingList();
     final index = list.indexWhere((item) => item.id == appointmentId);
     if (index < 0) {
       throw const ApiError(status: 404, message: 'APPOINTMENT_NOT_FOUND');
@@ -211,10 +239,36 @@ class MockAppointmentRepository implements AppointmentRepository {
   @override
   Future<void> cancel(String appointmentId) async {
     await _latency();
-    final list = _upcoming ??= await _loadAppointments('upcoming');
+    final list = await _upcomingList();
     final index = list.indexWhere((item) => item.id == appointmentId);
     if (index >= 0) list.removeAt(index);
   }
+
+  /// Remembers the slots a staff run created, keyed by day.
+  void _remember(DateTime date, List<SlotTime> times) {
+    final key = _dayKey(date);
+    final bucket = _created.putIfAbsent(key, () => <SlotTime>[]);
+    final starts = {for (final time in bucket) time.start};
+    bucket.addAll(times.where((time) => !starts.contains(time.start)));
+  }
+
+  /// The booking days with the staff-created slots merged in, so a slot opened
+  /// in C5 is offered on `/donor/book` (R21).
+  List<SlotDay> _withCreatedSlots(List<SlotDay> days) {
+    if (_created.isEmpty) return days;
+    final byDay = {for (final day in days) _dayKey(day.date): day};
+    _created.forEach((date, times) {
+      final existing = byDay[date];
+      final merged = [...?existing?.times, ...times]
+        ..sort((a, b) => a.start.compareTo(b.start));
+      byDay[date] = SlotDay(date: date, times: merged);
+    });
+    return byDay.values.toList(growable: false)
+      ..sort((a, b) => a.date.compareTo(b.date));
+  }
+
+  /// A calendar day without the time of day, for the `_created` map key.
+  DateTime _dayKey(DateTime date) => DateTime(date.year, date.month, date.day);
 
   /// Hourly slots between [from] and [to]: `09:00` → `12:00` gives three.
   List<SlotTime> _hourly(String from, String to, int capacity) {
@@ -250,7 +304,8 @@ class MockAppointmentRepository implements AppointmentRepository {
       '${(minutes % 60).toString().padLeft(2, '0')}';
 
   /// The prepared contract failures, reachable with `?state=` on the screens.
-  void _guard(String? variant) {    switch (variant) {
+  void _guard(String? variant) {
+    switch (variant) {
       case 'slot-full':
         throw const ApiError(
           status: 409,
@@ -269,9 +324,7 @@ class MockAppointmentRepository implements AppointmentRepository {
         throw const ApiError(
           status: 409,
           message: 'ACTIVE_DEFERRAL',
-          fieldErrors: {
-            'slot': 'You cannot book while a deferral is active.',
-          },
+          fieldErrors: {'slot': 'You cannot book while a deferral is active.'},
         );
     }
   }
@@ -280,8 +333,12 @@ class MockAppointmentRepository implements AppointmentRepository {
     final raw = await rootBundle.loadString(
       'lib/data/mock/fixtures/centre_slots.json',
     );
+    final today = clock.now();
     return (jsonDecode(raw) as List<dynamic>)
-        .map((item) => SlotDay.fromJson(item as Map<String, dynamic>))
+        .map(
+          (item) =>
+              SlotDay.fromJson(item as Map<String, dynamic>, today: today),
+        )
         .toList();
   }
 
@@ -291,6 +348,44 @@ class MockAppointmentRepository implements AppointmentRepository {
         .map((item) => Appointment.fromJson(item as Map<String, dynamic>))
         .toList();
   }
+
+  /// The upcoming list, seeded on the next days.
+  ///
+  /// The fixture was written on a frozen date; rebasing it means "My
+  /// appointments" never shows a past date under Upcoming (same defect as the
+  /// booking slots).
+  Future<List<Appointment>> _upcomingList() async =>
+      _upcoming ??= _rebaseUpcoming(await _loadAppointments('upcoming'));
+
+  List<Appointment> _rebaseUpcoming(List<Appointment> items) {
+    final today = clock.now();
+    return [
+      for (var i = 0; i < items.length; i++)
+        _withStart(
+          items[i],
+          DateTime(
+            today.year,
+            today.month,
+            today.day + i + 1,
+            items[i].startsAt.hour,
+            items[i].startsAt.minute,
+          ),
+        ),
+    ];
+  }
+
+  Appointment _withStart(Appointment item, DateTime startsAt) => Appointment(
+    id: item.id,
+    centreName: item.centreName,
+    centreKind: item.centreKind,
+    startsAt: startsAt,
+    channel: item.channel,
+    component: item.component,
+    volumeMl: item.volumeMl,
+    status: item.status,
+    collectedAt: item.collectedAt,
+    certificateNumber: item.certificateNumber,
+  );
 
   Future<Map<String, dynamic>> _loadDocument() async {
     final raw = await rootBundle.loadString(

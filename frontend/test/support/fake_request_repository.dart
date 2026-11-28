@@ -127,7 +127,7 @@ class FakeRequestRepository implements RequestRepository {
       throw const ApiError(status: 404, message: 'REQUEST_NOT_FOUND');
     }
     final request = _requests[index];
-    final number = certificateNumber.trim();
+    final number = certificateNumber.trim().toUpperCase();
     final asked = request.compensationRequested;
 
     if (asked == null) {
@@ -156,7 +156,13 @@ class FakeRequestRepository implements RequestRepository {
         },
       );
     }
-    if (request.certificates.any((item) => item.number == number)) {
+    // R26: a number counts once for the whole service, not once per request.
+    final used = <String>{
+      for (final item in _requests)
+        for (final certificate in item.certificates)
+          certificate.number.toUpperCase(),
+    };
+    if (used.contains(number)) {
       throw const ApiError(
         status: 409,
         message: 'CERTIFICATE_ALREADY_USED',

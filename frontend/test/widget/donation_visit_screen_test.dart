@@ -1,4 +1,6 @@
 import 'package:blood_network/app/theme/app_theme.dart';
+import 'package:blood_network/core/providers/core_providers.dart';
+import 'package:blood_network/core/time/clock.dart';
 import 'package:blood_network/data/models/visit.dart';
 import 'package:blood_network/features/centre/presentation/providers/centre_providers.dart';
 import 'package:blood_network/features/centre/presentation/screens/donation_visit_screen.dart';
@@ -15,6 +17,7 @@ Future<FakeVisitRepository> _pump(
   Size size = const Size(1440, 900),
   String location = '/centre/visits/D-2026-1189',
   FakeVisitRepository? repository,
+  DateTime? now,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -28,7 +31,8 @@ Future<FakeVisitRepository> _pump(
     routes: [
       GoRoute(
         path: '/centre/visits/:id',
-        builder: (context, state) => const Scaffold(body: DonationVisitScreen()),
+        builder: (context, state) =>
+            const Scaffold(body: DonationVisitScreen()),
       ),
       GoRoute(
         path: '/centre/board',
@@ -45,7 +49,10 @@ Future<FakeVisitRepository> _pump(
 
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [visitRepositoryProvider.overrideWithValue(repo)],
+      overrides: [
+        visitRepositoryProvider.overrideWithValue(repo),
+        if (now != null) clockProvider.overrideWithValue(FrozenClock(now)),
+      ],
       child: MaterialApp.router(theme: AppTheme.light, routerConfig: router),
     ),
   );
@@ -58,7 +65,10 @@ void main() {
     await _pump(tester);
 
     expect(find.text('Donation visit · D-2026-1189'), findsOneWidget);
-    expect(find.textContaining('Amira Ben Salah · O− · reception 09:12'), findsOneWidget);
+    expect(
+      find.textContaining('Amira Ben Salah · O− · reception 09:12'),
+      findsOneWidget,
+    );
     expect(find.text('Reception'), findsOneWidget);
     expect(find.text('Medical interview'), findsOneWidget);
     expect(find.text('STEP 2 · MEDICAL INTERVIEW'), findsOneWidget);
@@ -73,7 +83,9 @@ void main() {
     expect(find.text('A step cannot be skipped or repeated.'), findsOneWidget);
   });
 
-  testWidgets('Confirm fit records APTE and moves to collection', (tester) async {
+  testWidgets('Confirm fit records APTE and moves to collection', (
+    tester,
+  ) async {
     final repo = await _pump(tester);
 
     await tester.tap(find.widgetWithText(FilledButton, 'Confirm fit'));
@@ -103,14 +115,21 @@ void main() {
     expect(repo.lastInterview?.decision, VisitDecision.unfit);
   });
 
-  testWidgets('a wrong step is reported once, in plain language', (tester) async {
-    await _pump(tester, location: '/centre/visits/D-2026-1189?state=wrong-step');
+  testWidgets('a wrong step is reported once, in plain language', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      location: '/centre/visits/D-2026-1189?state=wrong-step',
+    );
 
     await tester.tap(find.widgetWithText(FilledButton, 'Confirm fit'));
     await tester.pumpAndSettle();
 
     expect(
-      find.text('This is not possible right now. Refresh the page and try again.'),
+      find.text(
+        'This is not possible right now. Refresh the page and try again.',
+      ),
       findsOneWidget,
     );
   });
@@ -146,6 +165,46 @@ void main() {
     expect(find.textContaining('12 min left'), findsOneWidget);
   });
 
+  testWidgets('the countdown comes from restEndsAt, not a frozen field (R9)', (
+    tester,
+  ) async {
+    final restEndsAt = DateTime(2026, 11, 12, 10, 6);
+    await _pump(
+      tester,
+      now: DateTime(2026, 11, 12, 9, 56),
+      visit: sampleVisit(
+        step: VisitStep.rest,
+        restMinutesLeft: 12,
+        restEndsAt: restEndsAt,
+      ),
+    );
+
+    final button = find.widgetWithText(FilledButton, 'End the visit');
+    expect(tester.widget<FilledButton>(button).onPressed, isNull);
+    expect(find.textContaining('10 min left'), findsOneWidget);
+  });
+
+  testWidgets('the button opens once restEndsAt has passed (R9)', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      now: DateTime(2026, 11, 12, 10, 7),
+      visit: sampleVisit(
+        step: VisitStep.rest,
+        restMinutesLeft: 12,
+        restEndsAt: DateTime(2026, 11, 12, 10, 6),
+      ),
+    );
+
+    final button = find.widgetWithText(FilledButton, 'End the visit');
+    expect(tester.widget<FilledButton>(button).onPressed, isNotNull);
+    expect(
+      find.text('The minimum rest is done. The visit can end.'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('End the visit records the rest once it is over', (tester) async {
     final repo = await _pump(
       tester,
@@ -164,7 +223,9 @@ void main() {
     expect(repo.lastRestEndsAt, DateTime(2026, 11, 12, 10, 6));
   });
 
-  testWidgets('reception records the CIN and the questionnaire', (tester) async {
+  testWidgets('reception records the CIN and the questionnaire', (
+    tester,
+  ) async {
     final repo = await _pump(
       tester,
       visit: sampleVisit(step: VisitStep.reception),
