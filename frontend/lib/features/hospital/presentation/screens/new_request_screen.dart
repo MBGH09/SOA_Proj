@@ -164,7 +164,9 @@ class _NewRequestScreenState extends ConsumerState<NewRequestScreen> {
       _note.text = '';
       _group = BloodGroup.oNeg;
       _component = BloodComponent.redCells;
+      _reason = RequestReason.surgery;
       _urgency = RequestUrgency.normal;
+      _compensationRequested = null;
       _errors = const {};
     });
   }
