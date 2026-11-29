@@ -119,14 +119,6 @@ class LiveRequestRepository implements RequestRepository {
     final urgency = RequestUrgency.fromApi(json['urgence'] as String?);
     final createdAt = DateTime.parse(json['dateCreation'] as String).toLocal();
     final reference = json['referenceApprovisionnement'] as String?;
-    final source = switch (status) {
-      RequestStatus.satisfied => SupplySource.localBank,
-      RequestStatus.supplying => SupplySource.regionalCentre,
-      RequestStatus.shortage => SupplySource.nationalService,
-      _ => null,
-    };
-    final reserved =
-        status == RequestStatus.satisfied || status == RequestStatus.supplying;
 
     return BloodRequest(
       id: '${json['id']}',
@@ -144,32 +136,10 @@ class LiveRequestRepository implements RequestRepository {
       // lines date from the creation.
       createdAt: createdAt,
       updatedAt: createdAt,
-      compensationRequested: json['compensationDemande'] as int?,
+      compensationRequested: json['compensationDemandee'] as int?,
       compensationReceived: json['compensationRecue'] as int? ?? 0,
       reservationReference: reference,
-      reservationStatus: switch (status) {
-        RequestStatus.satisfied => 'Reserved',
-        RequestStatus.supplying => 'Order placed',
-        RequestStatus.shortage => 'No supply',
-        _ => null,
-      },
-      suppliedBy: switch (source) {
-        SupplySource.localBank => 'Local bank · this hospital',
-        SupplySource.regionalCentre => 'Regional centre · CRTS Sfax',
-        SupplySource.nationalService => 'National service · CNTS',
-        null => null,
-      },
-      supplySource: source,
       trackingReference: reference,
-      deliveryFrom: switch (source) {
-        SupplySource.localBank => 'This hospital · blood bank',
-        SupplySource.regionalCentre => 'CRTS Sfax',
-        SupplySource.nationalService => 'CNTS national',
-        null => null,
-      },
-      deliveryTo: reserved ? 'This hospital · blood bank' : null,
-      estimatedMinutes: reserved ? urgency.deliveryMinutes(source) : null,
-      deliveryStage: reserved ? DeliveryStage.reserved : null,
     );
   }
 }

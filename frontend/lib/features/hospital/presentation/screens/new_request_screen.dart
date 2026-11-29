@@ -41,7 +41,9 @@ class _NewRequestScreenState extends ConsumerState<NewRequestScreen> {
 
   BloodGroup _group = BloodGroup.oNeg;
   BloodComponent _component = BloodComponent.redCells;
+  RequestReason _reason = RequestReason.surgery;
   RequestUrgency _urgency = RequestUrgency.high;
+  int? _compensationRequested;
   Map<String, String> _errors = const {};
   bool _sending = false;
 
@@ -77,12 +79,17 @@ class _NewRequestScreenState extends ConsumerState<NewRequestScreen> {
       note: _note,
       group: _group,
       component: _component,
+      reason: _reason,
       urgency: _urgency,
+      compensationRequested: _compensationRequested,
       errors: _errors,
       sending: _sending,
       onGroup: (group) => setState(() => _group = group),
       onComponent: (component) => setState(() => _component = component),
+      onReason: (reason) => setState(() => _reason = reason),
       onUrgency: (urgency) => setState(() => _urgency = urgency),
+      onCompensation: (count) =>
+          setState(() => _compensationRequested = count),
       onChanged: _clearError,
       onSend: () => _send(variant),
       onClear: _clear,
@@ -188,11 +195,12 @@ class _NewRequestScreenState extends ConsumerState<NewRequestScreen> {
 
     final draft = BloodRequestDraft(
       patientRef: reference,
-      reason: RequestReason.surgery,
+      reason: _reason,
       bloodGroup: _group,
       component: _component,
       units: _unitCount,
       urgency: _urgency,
+      compensationRequested: _compensationRequested,
       note: _note.text.trim().isEmpty ? null : _note.text.trim(),
     );
 
@@ -256,12 +264,16 @@ class _FormCard extends StatelessWidget {
     required this.note,
     required this.group,
     required this.component,
+    required this.reason,
     required this.urgency,
+    required this.compensationRequested,
     required this.errors,
     required this.sending,
     required this.onGroup,
     required this.onComponent,
+    required this.onReason,
     required this.onUrgency,
+    required this.onCompensation,
     required this.onChanged,
     required this.onSend,
     required this.onClear,
@@ -272,12 +284,16 @@ class _FormCard extends StatelessWidget {
   final TextEditingController note;
   final BloodGroup group;
   final BloodComponent component;
+  final RequestReason reason;
   final RequestUrgency urgency;
+  final int? compensationRequested;
   final Map<String, String> errors;
   final bool sending;
   final ValueChanged<BloodGroup> onGroup;
   final ValueChanged<BloodComponent> onComponent;
+  final ValueChanged<RequestReason> onReason;
   final ValueChanged<RequestUrgency> onUrgency;
+  final ValueChanged<int?> onCompensation;
   final ValueChanged<String> onChanged;
   final VoidCallback onSend;
   final VoidCallback onClear;
@@ -347,6 +363,51 @@ class _FormCard extends StatelessWidget {
                   label: item.label,
                   selected: item == component,
                   onTap: () => onComponent(item),
+                ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          Text(
+            'MOTIVE',
+            style: text.labelMedium?.copyWith(
+              color: AppColors.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
+            children: [
+              for (final item in RequestReason.values)
+                AppChip(
+                  label: item.label,
+                  selected: item == reason,
+                  onTap: () => onReason(item),
+                ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          Text(
+            'FAMILY COMPENSATION (OPTIONAL)',
+            style: text.labelMedium?.copyWith(
+              color: AppColors.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
+            children: [
+              AppChip(
+                label: 'None',
+                selected: compensationRequested == null,
+                onTap: () => onCompensation(null),
+              ),
+              for (final count in const [2, 3])
+                AppChip(
+                  label: '$count donors',
+                  selected: compensationRequested == count,
+                  onTap: () => onCompensation(count),
                 ),
             ],
           ),

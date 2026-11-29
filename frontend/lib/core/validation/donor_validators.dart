@@ -1,3 +1,4 @@
+import '../config/app_config.dart';
 import '../../data/models/blood_group.dart';
 
 /// Form rules for donor registration.
@@ -36,7 +37,9 @@ abstract final class DonorValidators {
     if (value.isAfter(today)) return 'The date cannot be in the future.';
     final age = _ageAt(value, today);
     if (age < 18) return 'You must be at least 18 to donate.';
-    if (age > 70) return 'Donations are accepted up to 70 years old.';
+    if (age > AppConfig.ageMax) {
+      return 'Donations are accepted up to ${AppConfig.ageMax} years old.';
+    }
     return null;
   }
 
