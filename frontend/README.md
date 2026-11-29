@@ -51,15 +51,17 @@ Both values are read at build time from `--dart-define`; no URL is compiled into
 |---|---|---|
 | `USE_MOCKS` | `true` | Serve every call from `lib/data/mock`. |
 | `API_BASE_URL` | `http://localhost:8080` | Gateway only — never a service directly. |
+| `HOSPITAL_ID` / `HOSPITAL_NAME` | demo hospital | Live hospital request identity. |
+| `CENTRE_ID` | `1` | Live staff centre identity. |
 
 The shared client is `lib/core/network/api_client.dart` (Dio, connect/receive
 timeouts, bearer token, standard error JSON → `ApiError`). `lib/data/remote/`
-holds the contract calls and the live repositories. The donor registration,
-eligibility and the complete booking flow (`centres`, `creneaux`, `rendez-vous`)
-have a live implementation today. The staff, hospital, appeal, certificate-list
-and stock screens stay on the mock until their contracts expose the fields the
-UI needs (the gaps are listed in [`docs/progress.md`](docs/progress.md)); this is
-the `contract-gap` work of S1-10.
+holds the contract calls and the live repositories. Donor registration,
+eligibility, booking, hospital requests, stock reads, certificate verification
+and contract-supported visit mutations have live implementations. Unsupported
+operations return a visible 501 contract-gap error rather than falling back to
+fixtures. See [`docs/progress.md`](docs/progress.md) for the exact missing
+contract fields/endpoints.
 
 ## Layout
 

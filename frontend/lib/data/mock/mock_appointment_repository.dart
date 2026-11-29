@@ -367,8 +367,8 @@ class MockAppointmentRepository implements AppointmentRepository {
             today.year,
             today.month,
             today.day + i + 1,
-            items[i].startsAt.hour,
-            items[i].startsAt.minute,
+            items[i].startsAt?.hour ?? 0,
+            items[i].startsAt?.minute ?? 0,
           ),
         ),
     ];

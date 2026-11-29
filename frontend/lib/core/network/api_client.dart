@@ -55,6 +55,9 @@ class ApiClient {
           method: 'GET',
           headers: _headers(accept: accept),
           responseType: ResponseType.bytes,
+          connectTimeout: AppConfig.connectTimeout,
+          receiveTimeout: AppConfig.receiveTimeout,
+          sendTimeout: AppConfig.connectTimeout,
         ),
       );
       return response.data ?? const <int>[];
@@ -83,6 +86,9 @@ class ApiClient {
           method: method,
           headers: _headers(accept: accept),
           responseType: ResponseType.json,
+          connectTimeout: AppConfig.connectTimeout,
+          receiveTimeout: AppConfig.receiveTimeout,
+          sendTimeout: AppConfig.connectTimeout,
           validateStatus: (status) => status != null && status < 500,
         ),
       );

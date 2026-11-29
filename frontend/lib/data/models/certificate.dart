@@ -30,6 +30,7 @@ class Certificate {
     required this.donationDate,
     required this.centre,
     this.number,
+    this.donationId,
     this.nationalDonation,
     this.volumeMl,
     this.authority = 'CNTS',
@@ -39,6 +40,11 @@ class Certificate {
 
   /// `CERT-2026-000314` — absent while [CertificateStatus.preparing].
   final String? number;
+
+  /// Internal `Don.id` required by `/dons/{id}/certificat`. The current
+  /// certificate contract does not return it; it stays nullable until an
+  /// expanded donor certificate-list response is available.
+  final String? donationId;
 
   /// National donation number assigned by CNTS.
   final String? nationalDonation;
@@ -58,6 +64,7 @@ class Certificate {
   factory Certificate.fromJson(Map<String, dynamic> json) => Certificate(
     status: CertificateStatus.fromApi(json['statut'] as String),
     number: json['numeroCertificat'] as String?,
+    donationId: json['donId']?.toString(),
     nationalDonation: json['numeroDonNational'] as String?,
     donorName: json['donneurNom'] as String,
     maskedCin: json['cinMasque'] as String,

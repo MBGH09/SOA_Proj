@@ -1,8 +1,14 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/config/app_config.dart';
+import '../../../../core/network/network_providers.dart';
 import '../../../../core/providers/core_providers.dart';
+import '../../../../core/session/donor_session.dart';
 import '../../../../data/mock/mock_deferral_repository.dart';
 import '../../../../data/mock/mock_visit_repository.dart';
+import '../../../../data/remote/donneurs_api.dart';
+import '../../../../data/remote/live_deferral_repository.dart';
+import '../../../../data/remote/live_visit_repository.dart';
 import '../../../../data/models/centre_day.dart';
 import '../../../../data/models/deferral.dart';
 import '../../../../data/models/slot.dart';
@@ -13,14 +19,20 @@ import '../../../donor/presentation/providers/appointment_providers.dart';
 
 /// The centre the staff session works in. A real client reads it from the
 /// session; the demo is single-centre (`CRTS Sfax`), as in the frames.
-const String centreId = 'C-SFAX';
+const String centreId = AppConfig.centreId;
 
 final visitRepositoryProvider = Provider<VisitRepository>(
-  (ref) => MockVisitRepository(clock: ref.watch(clockProvider)),
+  (ref) => AppConfig.useMocks
+      ? MockVisitRepository(clock: ref.watch(clockProvider))
+      : LiveVisitRepository(
+          DonneursApi(ref.watch(apiClientProvider)),
+          session: ref.watch(donorSessionProvider),
+        ),
 );
 
 final deferralRepositoryProvider = Provider<DeferralRepository>(
-  (ref) => MockDeferralRepository(),
+  (ref) =>
+      AppConfig.useMocks ? MockDeferralRepository() : LiveDeferralRepository(),
 );
 
 /// The day at a glance (C1).

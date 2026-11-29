@@ -21,8 +21,7 @@ void main() {
   };
 
   test('days build the next seven days from the contract slots', () async {
-    final api = FakeDonneursApi()
-      ..onCreneaux = (centreId, date) => [slot()];
+    final api = FakeDonneursApi()..onCreneaux = (centreId, date) => [slot()];
     final repository = LiveAppointmentRepository(
       api,
       DonorSession(),
@@ -72,5 +71,39 @@ void main() {
     expect(appointment.centreName, 'CRTS Sfax');
     expect(appointment.status, AppointmentStatus.planned);
     expect(appointment.channel, BookingChannel.online);
+  });
+
+  test('an old appointment with an uncached slot is not dated today', () async {
+    // `RendezVous` carries no slot start. When the slot is outside the local
+    // window, the answer must stay unknown: falling back to `clock.now()` made
+    // a donation from months ago look like it happened today.
+    final api = FakeDonneursApi();
+    api.centresResponse = [
+      {'id': 1, 'nom': 'CRTS Sfax', 'type': 'CRTS', 'ville': 'Sfax'},
+    ];
+    api.onAppointments = ({statut, date, centreId}) => statut == 'TERMINE'
+        ? [
+            {
+              'id': 42,
+              'donneurId': 7,
+              'centreId': 1,
+              'creneauId': 777,
+              'canal': 'EN_LIGNE',
+              'statut': 'TERMINE',
+            },
+          ]
+        : const [];
+    final repository = LiveAppointmentRepository(
+      api,
+      DonorSession()..donorId = '7',
+      clock: FrozenClock(now),
+    );
+
+    final past = await repository.past();
+    final summary = await repository.summary();
+
+    expect(past.single.startsAt, isNull);
+    expect(summary.totalDonations, 1);
+    expect(summary.lastDonation, isNull);
   });
 }

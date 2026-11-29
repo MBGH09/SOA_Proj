@@ -21,6 +21,24 @@ abstract final class AppConfig {
     defaultValue: 'http://localhost:8080',
   );
 
+  /// The hospital and centre the demo session belongs to.
+  ///
+  /// There is no sign-in screen yet, so the live repositories address the same
+  /// demo identities as the mock fixtures. They stay build-time values, like
+  /// the URL, so no screen hard-codes them.
+  static const String hospitalId = String.fromEnvironment(
+    'HOSPITAL_ID',
+    defaultValue: 'HOP-SFX-01',
+  );
+  static const String hospitalName = String.fromEnvironment(
+    'HOSPITAL_NAME',
+    defaultValue: 'CHU Habib Bourguiba Sfax',
+  );
+  static const String centreId = String.fromEnvironment(
+    'CENTRE_ID',
+    defaultValue: '1',
+  );
+
   static const Duration connectTimeout = Duration(seconds: 5);
   static const Duration receiveTimeout = Duration(seconds: 15);
 }

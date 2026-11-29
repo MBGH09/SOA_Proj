@@ -76,7 +76,9 @@ class _Visit extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final started = AppFormatters.time(visit.startedAt);
+    final started = visit.startedAt == null
+        ? '—'
+        : AppFormatters.time(visit.startedAt!);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -85,11 +87,11 @@ class _Visit extends StatelessWidget {
           wide: wide,
           title: wide ? 'Donation visit · ${visit.id}' : 'Donation visit',
           subtitle: wide
-              ? '${visit.donorName} · ${visit.bloodGroup.code} · reception '
+              ? '${visit.donorName} · ${visit.bloodGroup?.code ?? 'Group unavailable'} · reception '
                     '$started · ${visit.centreName}. Four steps, always in '
                     'order.'
               : '${visit.id} · ${visit.donorName} · '
-                    '${visit.bloodGroup.code} · reception $started',
+                    '${visit.bloodGroup?.code ?? 'Group unavailable'} · reception $started',
         ),
         const SizedBox(height: AppSpacing.xl),
         if (wide)
@@ -859,7 +861,11 @@ class _RestPanelState extends ConsumerState<_RestPanel> {
     final wide = widget.wide;
     final visit = widget.visit;
     final left = _minutesLeft(visit, ref.watch(clockProvider).now());
-    final canEnd = left <= 0;
+    // A live answer may not carry the rest window yet; without it the panel
+    // cannot claim the rest is over, so the button stays closed.
+    final windowKnown =
+        visit.restEndsAt != null || visit.restMinutesLeft != null;
+    final canEnd = windowKnown && left <= 0;
 
     return _PanelCard(
       visit: visit,
@@ -888,7 +894,9 @@ class _RestPanelState extends ConsumerState<_RestPanel> {
         ),
         const SizedBox(height: AppSpacing.lg),
         _Note(
-          message: canEnd
+          message: !windowKnown
+              ? 'Waiting for the centre to record the collection time.'
+              : canEnd
               ? 'The minimum rest is done. The visit can end.'
               : '$left min left. The visit ends only after the minimum rest of '
                     '15 minutes.',
@@ -928,6 +936,14 @@ class _RestPanelState extends ConsumerState<_RestPanel> {
       final visit = widget.visit;
       final restStartedAt =
           visit.restStartedAt ?? visit.collectedAt ?? visit.startedAt;
+      if (restStartedAt == null) {
+        showAppSnack(
+          context,
+          'The rest window is not known yet. Wait for the centre to record it.',
+          tone: AppSnackTone.critical,
+        );
+        return;
+      }
       final restEndsAt =
           visit.restEndsAt ?? restStartedAt.add(const Duration(minutes: 15));
       await ref
@@ -1115,8 +1131,10 @@ _StepState _stateFor(Visit visit, VisitStep step) {
 
 String _subtitle(Visit visit, VisitStep step) => switch (step) {
   VisitStep.reception =>
-    'CIN checked · questionnaire recorded '
-        '${AppFormatters.time(visit.startedAt)}',
+    visit.startedAt == null
+        ? 'CIN checked · questionnaire recorded'
+        : 'CIN checked · questionnaire recorded '
+              '${AppFormatters.time(visit.startedAt!)}',
   VisitStep.interview => 'Blood pressure, haemoglobin, fit or unfit',
   VisitStep.collection => '450 ml · duration · national donation number',
   VisitStep.rest => 'At least 15 minutes, then the visit ends',

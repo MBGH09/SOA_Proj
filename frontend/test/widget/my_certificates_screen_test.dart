@@ -34,9 +34,8 @@ Future<_Harness> _pump(
     routes: [
       GoRoute(
         path: '/donor/certificates',
-        builder: (context, state) => const Scaffold(
-          body: MyCertificatesScreen(),
-        ),
+        builder: (context, state) =>
+            const Scaffold(body: MyCertificatesScreen()),
       ),
       GoRoute(
         path: '/donor/verify',
@@ -140,10 +139,7 @@ void main() {
 
     expect(harness.pdf.downloadCalls, 1);
     expect(harness.pdf.printCalls, 0);
-    expect(
-      find.text('Requested CERT-2026-000314.pdf.'),
-      findsOneWidget,
-    );
+    expect(find.text('Downloaded CERT-2026-000314.pdf.'), findsOneWidget);
   });
 
   testWidgets('Print on a pending certificate says there is no file yet', (
@@ -163,10 +159,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(harness.pdf.printCalls, 0);
-    expect(
-      find.textContaining('There is no file yet'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('There is no file yet'), findsOneWidget);
   });
 
   testWidgets('Verify a certificate opens the public check', (tester) async {
@@ -179,10 +172,7 @@ void main() {
   });
 
   testWidgets('no certificate invites the next donation', (tester) async {
-    await _pump(
-      tester,
-      repository: FakeCertificateRepository(mine: const []),
-    );
+    await _pump(tester, repository: FakeCertificateRepository(mine: const []));
 
     expect(find.text('No certificate yet'), findsOneWidget);
 
