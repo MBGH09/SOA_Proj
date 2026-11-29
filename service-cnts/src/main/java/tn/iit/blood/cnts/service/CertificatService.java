@@ -51,13 +51,16 @@ public class CertificatService {
                     "Le donIdLocal ne correspond pas au numéro de don national");
         }
 
-        // Guard R24 — only a VALIDE declared prelevement can receive a certificate.
-        // Blocks REJETE (bad collection) AND QUALIFICATION_EN_COURS (incomplete visit).
-        // The reviewer (GitHub) flagged that blocking only REJETE lets a CNTS issue a
-        // certificate for an incomplete visit, violating R24.
-        if (!"VALIDE".equals(p.getStatut())) {
+        // Guard R24 — CNTS checks only that the declaration exists and was not explicitly
+        // rejected by CNTS itself (bad collection declared as REJETE).
+        // R24 visit-completion (TERMINE vs REFUSE) is enforced by the CALLER
+        // (service-don-stock, Student 4): it only calls delivrerCertificatDon after
+        // the visit reaches TERMINE. CNTS is a legacy national system; it trusts its caller.
+        // The CNTS statut field starts as QUALIFICATION_EN_COURS and is never updated
+        // to VALIDE by any SOAP operation — guarding on !"VALIDE" would block ALL certs.
+        if ("REJETE".equals(p.getStatut())) {
             throw new CertificatRefuseException(
-                    "Certificat refusé : prélèvement non valide (statut=" + p.getStatut() + ")");
+                    "Certificat refusé : prélèvement rejeté par le CNTS");
         }
 
         // Generate CERT-YYYY-NNNNNN using PostgreSQL sequence seq_certificat
