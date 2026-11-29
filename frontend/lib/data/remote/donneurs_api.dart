@@ -53,9 +53,7 @@ class DonneursApi {
     if (statut != null) query['statut'] = statut;
     if (date != null) query['date'] = date;
     if (centreId != null) query['centreId'] = centreId;
-    return _list(
-      await _client.get('/api/v1/rendez-vous', query: query),
-    );
+    return _list(await _client.get('/api/v1/rendez-vous', query: query));
   }
 
   Future<Map<String, dynamic>> appointment(String id) async =>
@@ -75,6 +73,43 @@ class DonneursApi {
   Future<Map<String, dynamic>> verifyCertificate(String numero) async =>
       _map(await _client.get('/api/v1/certificats/$numero'));
 
+  /// The PDF form of a certificate (`Accept: application/pdf`).
+  Future<List<int>> certificatePdf(String donationId) =>
+      _client.getBytes('/api/v1/dons/$donationId/certificat');
+
+  // --- donation visits ------------------------------------------------------
+
+  Future<Map<String, dynamic>> createDon(Map<String, dynamic> body) async =>
+      _map(await _client.post('/api/v1/dons', body: body));
+
+  Future<Map<String, dynamic>> don(String id) async =>
+      _map(await _client.get('/api/v1/dons/$id'));
+
+  Future<Map<String, dynamic>> recordInterview(
+    String id,
+    Map<String, dynamic> body,
+  ) async => _map(await _client.post('/api/v1/dons/$id/entretien', body: body));
+
+  Future<Map<String, dynamic>> recordCollection(
+    String id,
+    Map<String, dynamic> body,
+  ) async =>
+      _map(await _client.post('/api/v1/dons/$id/prelevement', body: body));
+
+  Future<Map<String, dynamic>> recordRest(
+    String id,
+    Map<String, dynamic> body,
+  ) async => _map(await _client.post('/api/v1/dons/$id/repos', body: body));
+
+  // --- deferrals ------------------------------------------------------------
+
+  Future<Map<String, dynamic>> addDeferral(
+    String donorId,
+    Map<String, dynamic> body,
+  ) async => _map(
+    await _client.post('/api/v1/donneurs/$donorId/ajournements', body: body),
+  );
+
   // --- helpers --------------------------------------------------------------
 
   static String _date(DateTime date) =>
@@ -85,8 +120,7 @@ class DonneursApi {
   static Map<String, dynamic> _map(Object? value) =>
       Map<String, dynamic>.from(value as Map);
 
-  static List<Map<String, dynamic>> _list(Object? value) =>
-      (value as List)
-          .map((item) => Map<String, dynamic>.from(item as Map))
-          .toList(growable: false);
+  static List<Map<String, dynamic>> _list(Object? value) => (value as List)
+      .map((item) => Map<String, dynamic>.from(item as Map))
+      .toList(growable: false);
 }

@@ -54,7 +54,10 @@ class LiveAppointmentRepository implements AppointmentRepository {
     final result = <SlotDay>[];
     for (var offset = 1; offset <= 7; offset++) {
       result.add(
-        await _day(centreId, DateTime(today.year, today.month, today.day + offset)),
+        await _day(
+          centreId,
+          DateTime(today.year, today.month, today.day + offset),
+        ),
       );
     }
     return result;
@@ -67,7 +70,10 @@ class LiveAppointmentRepository implements AppointmentRepository {
     final result = <SlotDay>[];
     for (var offset = 0; offset <= 6; offset++) {
       result.add(
-        await _day(centreId, DateTime(today.year, today.month, today.day + offset)),
+        await _day(
+          centreId,
+          DateTime(today.year, today.month, today.day + offset),
+        ),
       );
     }
     return result;
@@ -138,15 +144,23 @@ class LiveAppointmentRepository implements AppointmentRepository {
   Future<AppointmentSummary> summary() async {
     final upcoming = await this.upcoming();
     final past = await this.past();
-    final donations = past
-        .where((item) => item.status == AppointmentStatus.completed)
-        .toList()
-      ..sort((a, b) => b.startsAt.compareTo(a.startsAt));
+    final donations =
+        past
+            .where((item) => item.status == AppointmentStatus.completed)
+            .where((item) => (item.collectedAt ?? item.startsAt) != null)
+            .toList()
+          ..sort((a, b) {
+            final left = a.collectedAt ?? a.startsAt!;
+            final right = b.collectedAt ?? b.startsAt!;
+            return right.compareTo(left);
+          });
 
     return AppointmentSummary(
-      totalDonations: donations.length,
+      totalDonations: past
+          .where((item) => item.status == AppointmentStatus.completed)
+          .length,
       lastDonation: donations.isEmpty
-          ? DateTime(1970)
+          ? null
           : (donations.first.collectedAt ?? donations.first.startsAt),
       nextAt: upcoming.isEmpty ? null : upcoming.first.startsAt,
       certificateReady: false,
@@ -222,9 +236,7 @@ class LiveAppointmentRepository implements AppointmentRepository {
       centreName: resolvedCentre.name,
       centreKind: resolvedCentre.kind,
       startsAt: resolvedStart,
-      channel: BookingChannel.fromApi(
-        json['canal'] as String? ?? 'EN_LIGNE',
-      ),
+      channel: BookingChannel.fromApi(json['canal'] as String? ?? 'EN_LIGNE'),
       component: 'Whole blood',
       volumeMl: 450,
       status: AppointmentStatus.fromApi(
@@ -305,13 +317,16 @@ class LiveAppointmentRepository implements AppointmentRepository {
     return null;
   }
 
-  Future<DateTime> _startFor(String centreId, String creneauId) async {
+  /// The start of a slot, or null when it cannot be known.
+  ///
+  /// `RendezVous` carries `creneauId`, not the slot start. The cache and the
+  /// window around today resolve the usual cases; an older visit may still be
+  /// outside it. Returning null keeps the screens honest — the previous
+  /// `clock.now()` fallback made an old donation look like it happened today.
+  Future<DateTime?> _startFor(String centreId, String creneauId) async {
     final cached = _slotStarts[creneauId];
     if (cached != null) return cached.toLocal();
 
-    // `RendezVous` carries `creneauId`, not the slot start. Walk the window
-    // around today and cache what the service returns; when the contract adds
-    // `debut`/`fin` (or `GET /creneaux/{id}`) this scan goes away.
     final today = _dateOnly(clock.now());
     for (var offset = -7; offset <= 7; offset++) {
       final day = DateTime(today.year, today.month, today.day + offset);
@@ -319,7 +334,7 @@ class LiveAppointmentRepository implements AppointmentRepository {
       final found = _slotStarts[creneauId];
       if (found != null) return found.toLocal();
     }
-    return clock.now();
+    return null;
   }
 
   Future<Centre> _centreById(String id) async {
@@ -371,12 +386,11 @@ class LiveAppointmentRepository implements AppointmentRepository {
     return hour * 60 + minute;
   }
 
-  static String _iso(DateTime date, int minutes) =>
-      DateTime(
-        date.year,
-        date.month,
-        date.day,
-        minutes ~/ 60,
-        minutes % 60,
-      ).toIso8601String();
+  static String _iso(DateTime date, int minutes) => DateTime(
+    date.year,
+    date.month,
+    date.day,
+    minutes ~/ 60,
+    minutes % 60,
+  ).toIso8601String();
 }

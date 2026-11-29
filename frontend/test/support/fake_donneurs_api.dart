@@ -24,6 +24,16 @@ class FakeDonneursApi implements DonneursApi {
   })?
   onAppointments;
   Map<String, dynamic> Function(String numero)? onVerify;
+  List<int> pdfBytes = const [];
+  Map<String, dynamic> Function(Map<String, dynamic>)? onCreateDon;
+  Map<String, dynamic> Function(String id)? onDon;
+  Map<String, dynamic> Function(String id, Map<String, dynamic>)?
+  onRecordInterview;
+  Map<String, dynamic> Function(String id, Map<String, dynamic>)?
+  onRecordCollection;
+  Map<String, dynamic> Function(String id, Map<String, dynamic>)? onRecordRest;
+  Map<String, dynamic> Function(String donorId, Map<String, dynamic>)?
+  onAddDeferral;
 
   @override
   Future<Map<String, dynamic>> register(Map<String, dynamic> body) async =>
@@ -62,7 +72,8 @@ class FakeDonneursApi implements DonneursApi {
       const [];
 
   @override
-  Future<Map<String, dynamic>> appointment(String id) async => onAppointment!(id);
+  Future<Map<String, dynamic>> appointment(String id) async =>
+      onAppointment!(id);
 
   @override
   Future<Map<String, dynamic>> createAppointment(
@@ -78,4 +89,38 @@ class FakeDonneursApi implements DonneursApi {
   @override
   Future<Map<String, dynamic>> verifyCertificate(String numero) async =>
       onVerify!(numero);
+
+  @override
+  Future<List<int>> certificatePdf(String donationId) async => pdfBytes;
+
+  @override
+  Future<Map<String, dynamic>> createDon(Map<String, dynamic> body) async =>
+      onCreateDon!(body);
+
+  @override
+  Future<Map<String, dynamic>> don(String id) async => onDon!(id);
+
+  @override
+  Future<Map<String, dynamic>> recordInterview(
+    String id,
+    Map<String, dynamic> body,
+  ) async => onRecordInterview!(id, body);
+
+  @override
+  Future<Map<String, dynamic>> recordCollection(
+    String id,
+    Map<String, dynamic> body,
+  ) async => onRecordCollection!(id, body);
+
+  @override
+  Future<Map<String, dynamic>> recordRest(
+    String id,
+    Map<String, dynamic> body,
+  ) async => onRecordRest!(id, body);
+
+  @override
+  Future<Map<String, dynamic>> addDeferral(
+    String donorId,
+    Map<String, dynamic> body,
+  ) async => onAddDeferral!(donorId, body);
 }

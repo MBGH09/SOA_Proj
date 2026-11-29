@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart' show rootBundle;
 
+import '../../core/config/app_config.dart';
 import '../../core/errors/api_error.dart';
 import '../../core/time/clock.dart';
 import '../models/blood_component.dart';
@@ -134,31 +135,7 @@ class MockRequestRepository implements RequestRepository {
   }
 
   /// Contract checks for `DemandeRequest` (R11, R19, patterns).
-  static void validate(BloodRequestDraft draft) {
-    final fields = <String, String>{};
-
-    final reference = draft.patientRef.trim();
-    if (reference.isEmpty) {
-      fields['patientRef'] = 'Enter the patient reference.';
-    } else if (!RegExp(r'^[A-Za-z0-9]+$').hasMatch(reference)) {
-      fields['patientRef'] =
-          'Use letters and digits only — no spaces, dashes or accents.';
-    } else if (reference.length > 50) {
-      fields['patientRef'] = 'Keep the reference to 50 characters or fewer.';
-    }
-
-    if (draft.units < 1) {
-      fields['units'] = 'A request needs at least one unit.';
-    }
-
-    if (fields.isNotEmpty) {
-      throw ApiError(
-        status: 400,
-        message: 'INVALID_REQUEST',
-        fieldErrors: fields,
-      );
-    }
-  }
+  static void validate(BloodRequestDraft draft) => draft.validate();
 
   @override
   Future<List<BloodRequest>> requests({String? variant}) async {
@@ -441,5 +418,5 @@ class MockRequestRepository implements RequestRepository {
 }
 
 /// The hospital the demo session belongs to.
-const String hospitalId = 'HOP-SFX-01';
-const String hospitalName = 'CHU Habib Bourguiba Sfax';
+const String hospitalId = AppConfig.hospitalId;
+const String hospitalName = AppConfig.hospitalName;

@@ -187,10 +187,7 @@ class _CertificateCard extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _title(
-          badge: certificate.status.label,
-          tone: AppBadgeTone.success,
-        ),
+        _title(badge: certificate.status.label, tone: AppBadgeTone.success),
         const SizedBox(height: AppSpacing.sm),
         Text(
           certificate.number ?? '—',
@@ -270,10 +267,7 @@ class _CertificateCard extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _title(
-          badge: certificate.status.label,
-          tone: AppBadgeTone.warning,
-        ),
+        _title(badge: certificate.status.label, tone: AppBadgeTone.warning),
         const SizedBox(height: AppSpacing.sm),
         Text(
           'Number pending',
@@ -341,7 +335,10 @@ class _CertificateCard extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Expanded(
-          child: Text('Donation certificate', style: AppTypography.textTheme.titleMedium),
+          child: Text(
+            'Donation certificate',
+            style: AppTypography.textTheme.titleMedium,
+          ),
         ),
         const SizedBox(width: AppSpacing.md),
         AppBadge(label: badge, tone: tone),
@@ -361,15 +358,20 @@ class _CertificateCard extends ConsumerWidget {
     WidgetRef ref, {
     required bool print,
   }) async {
-    final service = ref.read(certificatePdfServiceProvider);
-    final file = print
-        ? await service.print(certificate)
-        : await service.download(certificate);
-    if (!context.mounted) return;
-    showAppSnack(
-      context,
-      print ? 'Requested $file for printing.' : 'Requested $file.',
-    );
+    try {
+      final service = ref.read(certificatePdfServiceProvider);
+      final file = print
+          ? await service.print(certificate)
+          : await service.download(certificate);
+      if (!context.mounted) return;
+      showAppSnack(
+        context,
+        print ? 'Opened $file for printing.' : 'Downloaded $file.',
+      );
+    } on ApiError catch (error) {
+      if (!context.mounted) return;
+      showAppSnack(context, apiMessageFor(error), tone: AppSnackTone.critical);
+    }
   }
 }
 
@@ -403,4 +405,3 @@ class _Footer extends StatelessWidget {
     );
   }
 }
-

@@ -1,5 +1,6 @@
 import 'blood_component.dart';
 import 'blood_group.dart';
+import '../../core/errors/api_error.dart';
 
 /// Why the hospital asks for blood (`MotifDemande`).
 enum RequestReason {
@@ -413,8 +414,41 @@ class BloodRequestDraft {
   final RequestUrgency urgency;
   final String? note;
 
+  /// Contract checks for `DemandeRequest` (R11, R19, patterns).
+  ///
+  /// Shared by the mock and the Gateway repository so both refuse the same
+  /// input before the service sees it.
+  void validate() {
+    final fields = <String, String>{};
+
+    final reference = patientRef.trim();
+    if (reference.isEmpty) {
+      fields['patientRef'] = 'Enter the patient reference.';
+    } else if (!RegExp(r'^[A-Za-z0-9]+$').hasMatch(reference)) {
+      fields['patientRef'] =
+          'Use letters and digits only — no spaces, dashes or accents.';
+    } else if (reference.length > 50) {
+      fields['patientRef'] = 'Keep the reference to 50 characters or fewer.';
+    }
+
+    if (units < 1) {
+      fields['units'] = 'A request needs at least one unit.';
+    }
+
+    if (fields.isNotEmpty) {
+      throw ApiError(
+        status: 400,
+        message: 'INVALID_REQUEST',
+        fieldErrors: fields,
+      );
+    }
+  }
+
   /// The body of the contract call. The hospital identity comes from the
   /// session, not from the form.
+  ///
+  /// `note` is a display-only field: `DemandeRequest` has no note yet, so it is
+  /// not sent. The mock keeps it for the frames.
   Map<String, dynamic> toJson({
     required String hospitalId,
     required String hospitalName,
@@ -427,6 +461,5 @@ class BloodRequestDraft {
     'composant': component.apiValue,
     'quantitePoches': units,
     'urgence': urgency.apiValue,
-    if (note != null && note!.isNotEmpty) 'note': note,
   };
 }

@@ -44,6 +44,27 @@ Keep this list current — one line per FigCraft screen.
       the cached stock snapshot (threshold, alert, below-threshold count) and
       A1 invalidates the board provider.
 
+## Review fixes, third pass
+
+- [x] **P1 live provider coverage (S1-02/S1-10, contract-first)** — hospital
+      requests/stock, certificate verification/PDF, visits and deferrals now
+      select Gateway-backed repositories when `USE_MOCKS=false`; mock mode is
+      unchanged. The PDF route is wired, with the certificate identity gap below.
+- [x] **P2 unknown appointment dates (S1-10, contract-first)** — an uncached
+      `creneauId` no longer falls back to `clock.now()`. The UI says the date is
+      unavailable; `lastDonation` omits undated entries while donation count
+      still includes completed appointments.
+- [ ] **Contract gaps remain explicit (S1-10)** — no donor certificate list,
+      CIN lookup, centre-day/visit board or absent-appointment endpoint exists.
+      Those operations return 501 instead of silently showing mock data.
+      Deferral creation cannot resolve its required `donneurId` from the form's
+      CIN. Stock thresholds are read-only in the contract. The visit-start/
+      reception payload contract does not match the two-step UI flow.
+- [ ] **Live PDF identity gap** — the certificate payload has no donation
+      database id and the UI certificate list has no live endpoint; a
+      `numeroDonNational` is not treated as a `donId`. A backend list/identity
+      contract is still needed before certificate actions can be fully live.
+
 ## Foundation
 
 - [x] Flutter project (Android / iOS / Web), dependencies, folder structure

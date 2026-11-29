@@ -1,10 +1,15 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/config/app_config.dart';
+import '../../../../core/network/network_providers.dart';
 import '../../../../core/providers/core_providers.dart';
 import '../../../../data/mock/mock_request_repository.dart';
 import '../../../../data/mock/mock_stock_repository.dart';
 import '../../../../data/models/blood_request.dart';
 import '../../../../data/models/stock_level.dart';
+import '../../../../data/remote/demandes_api.dart';
+import '../../../../data/remote/live_request_repository.dart';
+import '../../../../data/remote/live_stock_repository.dart';
 import '../../../../data/repositories/request_repository.dart';
 import '../../../donor/presentation/providers/certificate_providers.dart';
 
@@ -14,15 +19,25 @@ import '../../../donor/presentation/providers/certificate_providers.dart';
 /// A compensation number is checked against the certificate service, as the
 /// contract's `POST /demandes/{id}/compensations` does (S6-08).
 final requestRepositoryProvider = Provider<RequestRepository>(
-  (ref) => MockRequestRepository(
-    ref.watch(clockProvider),
-    certificates: ref.watch(certificateRepositoryProvider),
-  ),
+  (ref) => AppConfig.useMocks
+      ? MockRequestRepository(
+          ref.watch(clockProvider),
+          certificates: ref.watch(certificateRepositoryProvider),
+        )
+      : LiveRequestRepository(
+          DemandesApi(ref.watch(apiClientProvider)),
+          clock: ref.watch(clockProvider),
+        ),
 );
 
 /// Stock levels and thresholds, shared by H4 and the admin screens.
 final stockRepositoryProvider = Provider<StockRepository>(
-  (ref) => MockStockRepository(ref.watch(clockProvider)),
+  (ref) => AppConfig.useMocks
+      ? MockStockRepository(ref.watch(clockProvider))
+      : LiveStockRepository(
+          DemandesApi(ref.watch(apiClientProvider)),
+          clock: ref.watch(clockProvider),
+        ),
 );
 
 /// Every request of the hospital (H2). `?state=empty|unavailable` drives the

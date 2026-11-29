@@ -47,7 +47,7 @@ void main() {
 
     expect(upcoming, isNotEmpty);
     expect(
-      upcoming.every((item) => item.startsAt.isAfter(DateTime(2026, 11, 27))),
+      upcoming.every((item) => item.startsAt!.isAfter(DateTime(2026, 11, 27))),
       isTrue,
     );
 

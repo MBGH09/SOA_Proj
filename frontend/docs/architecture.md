@@ -105,10 +105,14 @@ data/remote/live_*.dart          contract JSON -> app models
 
 - Every provider chooses its implementation from `AppConfig.useMocks`; a screen
   never imports `dio`.
-- Live today: donor registration + eligibility and the whole booking flow
-  (centres, slots, create/move/cancel appointment). The remaining screens need
-  contract fields that do not exist yet (staff board, CIN lookup, appeal
-  labels, stock places/thresholds); they are the `contract-gap` work of S1-10.
+- Live today: donor registration + eligibility, booking, hospital requests,
+  stock reads, certificate verification/PDF route and contract-supported visit
+  mutations. Contract gaps return 501 instead of falling back to fixtures:
+  donor certificate listing, CIN lookup, centre agenda/board, absence marking,
+  threshold writes, and identity needed to bind a certificate to `donId`.
+  Deferral creation also needs a donor-id lookup, while the current visit
+  reception UI and `POST /dons` contract have different payload timing. These
+  gaps are documented in `docs/progress.md` (S1-10, contract-first).
 
 ## 6. Theming
 

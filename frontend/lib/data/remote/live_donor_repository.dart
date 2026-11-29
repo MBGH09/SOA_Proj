@@ -95,8 +95,8 @@ class LiveDonorRepository implements DonorRepository {
 
   String _reasonDetail(String reason) => switch (reason) {
     'PREMIER_DON_APRES_65' => 'A first donation after 65 is not accepted',
-    'POIDS_INSUFFISANT' || 'POIDS_SOUS_MINIMUM' =>
-      'The donor is below the 50 kg minimum',
+    'POIDS_INSUFFISANT' ||
+    'POIDS_SOUS_MINIMUM' => 'The donor is below the 50 kg minimum',
     'AJOURNEMENT_ACTIF' => 'The deferral is still running',
     _ => 'See the centre for the exact reason',
   };

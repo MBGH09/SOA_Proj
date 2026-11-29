@@ -38,10 +38,22 @@ String apiMessageFor(ApiError error) => switch (error.status) {
   403 => 'You do not have access to this.',
   404 => 'We could not find what you asked for. It may have been removed.',
   409 => 'This is not possible right now. Refresh the page and try again.',
+  501 => 'This action is not available with the connected services yet.',
   503 => 'The service is busy. Please try again in a moment.',
   504 => 'The service is taking too long to answer. Please try again.',
   _ => 'Something went wrong. Please try again.',
 };
+
+/// A 501 for an operation the contract does not expose yet.
+///
+/// The live repositories use it instead of silently serving mock data: the
+/// screen says the action is not available, and the missing endpoint stays
+/// visible in the message and in the docs.
+ApiError contractGap(String message, {String field = 'service'}) => ApiError(
+  status: 501,
+  message: 'CONTRACT_GAP',
+  fieldErrors: {field: message},
+);
 
 /// Copy for the 202 "accepted, still processing" outcomes of a blood request.
 const String acceptedPendingMessage =

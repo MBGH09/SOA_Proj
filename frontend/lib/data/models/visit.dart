@@ -125,7 +125,7 @@ class Visit {
     required this.centreName,
     required this.channel,
     required this.step,
-    required this.startedAt,
+    this.startedAt,
     required this.questionnaire,
     this.rendezVousReference,
     this.decision,
@@ -146,13 +146,17 @@ class Visit {
   /// `D-2026-1189`.
   final String id;
   final String donorName;
-  final BloodGroup bloodGroup;
+  final BloodGroup? bloodGroup;
   final String centreName;
   final VisitChannel channel;
   final VisitStep step;
 
-  /// Reception time, when step 1 was recorded.
-  final DateTime startedAt;
+  /// Reception time, when the service returns one.
+  ///
+  /// `Don` carries the ids, the step and the certificate state, but no
+  /// reception time, so a live visit can be undated. The screens say "—"
+  /// rather than inventing a time.
+  final DateTime? startedAt;
 
   /// Answers of the health questionnaire recorded at reception.
   final List<VisitQuestion> questionnaire;
@@ -192,8 +196,9 @@ class Visit {
   bool get isRefused => step == VisitStep.refused;
 
   /// `AB+ · 09:22` — the second line of a board card.
-  String get groupAndStart =>
-      '${bloodGroup.code} · ${_hhmm(startedAt)}';
+  String get groupAndStart => startedAt == null
+      ? bloodGroup?.code ?? 'Group unavailable'
+      : '${bloodGroup?.code ?? 'Group unavailable'} · ${_hhmm(startedAt!)}';
 
   /// The third line of a board card: time spent, rest left, or the certificate.
   String? get trailLabel {
@@ -258,12 +263,15 @@ class Visit {
   factory Visit.fromJson(Map<String, dynamic> json) => Visit(
     id: json['id'] as String,
     donorName: json['donorName'] as String,
-    bloodGroup:
-        BloodGroup.fromCode(json['bloodGroup'] as String) ?? BloodGroup.oPos,
+    bloodGroup: json['bloodGroup'] == null
+        ? null
+        : BloodGroup.fromCode(json['bloodGroup'] as String),
     centreName: json['centreName'] as String,
     channel: VisitChannel.fromApi(json['channel'] as String),
     step: VisitStep.fromApi(json['step'] as String),
-    startedAt: DateTime.parse(json['startedAt'] as String),
+    startedAt: json['startedAt'] == null
+        ? null
+        : DateTime.parse(json['startedAt'] as String),
     questionnaire: (json['questionnaire'] as List<dynamic>? ?? const [])
         .map((item) => VisitQuestion.fromJson(item as Map<String, dynamic>))
         .toList(growable: false),
@@ -316,7 +324,10 @@ class VisitInterview {
 
 /// The collection as the nurse records it (step 3).
 class VisitCollection {
-  const VisitCollection({required this.volumeMl, required this.durationMinutes});
+  const VisitCollection({
+    required this.volumeMl,
+    required this.durationMinutes,
+  });
 
   final int volumeMl;
   final int durationMinutes;
