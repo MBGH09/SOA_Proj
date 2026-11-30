@@ -10,21 +10,39 @@ import 'donneurs_api.dart';
 /// The mock keeps the donor in memory; the live client remembers the id the
 /// Gateway assigned so the next calls can address the donor.
 class LiveDonorRepository implements DonorRepository {
-  LiveDonorRepository(this._api, this._session);
+  LiveDonorRepository(
+    this._api,
+    this._session, {
+    this.eligibilitySource,
+    this.onRegistered,
+  });
 
   final DonneursApi _api;
   final DonorSession _session;
+
+  /// Local rule engine used while `GET /api/eligibility/{cin}` is not routed
+  /// by the Gateway. Registration is real; only the eligibility answer stays
+  /// local. Remove this fallback once the route exists.
+  final DonorRepository? eligibilitySource;
+
+  /// Lets the mock session learn the donor the Gateway created, so the local
+  /// eligibility engine and the mock screens see the same identity.
+  final void Function(Donor donor)? onRegistered;
 
   @override
   Future<Donor> register(DonorDraft draft) async {
     final json = await _api.register(draft.toJson());
     final donor = Donor.fromContract(json);
     _session.donorId = donor.id;
+    onRegistered?.call(donor);
     return donor;
   }
 
   @override
   Future<Eligibility> eligibility({String? variant}) async {
+    final local = eligibilitySource;
+    if (local != null) return local.eligibility(variant: variant);
+
     final donorId = _session.donorId;
     if (donorId == null) {
       throw const ApiError(

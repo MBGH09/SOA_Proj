@@ -7,8 +7,9 @@
 - **Design is frozen.** The 28 FigCraft screen frames are the visual contract; `docs/tokens.md`
   is the token contract. Do not invent styles.
 - **Two form factors.** Web 1440 × 900 and mobile 390 × 844, same widgets.
-- **Four roles, no sign-in.** Donor / Centre / Hospital / Admin, switched from the AppBar.
-  Real authentication comes later; the switcher is the demo control.
+- **Four roles.** Mock mode switches them from the AppBar; live mode (`USE_MOCKS=false`)
+  signs in at `/login`, keeps the Gateway JWT in memory and locks each token to its own area
+  (admin excepted).
 
 ## 2. Layers
 
@@ -161,7 +162,8 @@ Never branch on device type; branch on width.
 
 ## 10. Open decisions
 
-- Auth: no sign-in screen now; when Student 2 exposes the token endpoint, add an in-memory
-  token + 401 redirect and hide staff data from donors.
+- Auth: `/login` calls `POST /api/v1/auth/login`, keeps the JWT in memory for the session,
+  reads the `role` claim and hides the role switcher. An expired token currently surfaces as
+  an error; automatic re-login on 401 is still open.
 - Live stock: polling first (`GET /stock/niveaux` every 5 s), then SSE when the gateway is ready.
 - PDF certificates: `printing`/`pdf` package later; not part of the visual scope.

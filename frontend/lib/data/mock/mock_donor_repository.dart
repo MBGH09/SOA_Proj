@@ -34,6 +34,14 @@ class MockDonorRepository implements DonorRepository {
   /// (appointments, certificates) read the identity from here.
   Donor? get donor => _donor;
 
+  /// Keeps the identity of a donor registered through the Gateway.
+  ///
+  /// The live eligibility endpoint is not exposed yet, so the local rule
+  /// engine still answers; it needs the name, age and weight of the real donor
+  /// rather than the fixture. No conflict check is applied here: the Gateway
+  /// already refused a duplicate CIN.
+  void remember(Donor donor) => _donor = donor;
+
   @override
   Future<Donor> register(DonorDraft draft) async {
     await _latency();

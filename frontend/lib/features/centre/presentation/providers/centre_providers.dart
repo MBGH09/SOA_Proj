@@ -22,7 +22,7 @@ import '../../../donor/presentation/providers/appointment_providers.dart';
 const String centreId = AppConfig.centreId;
 
 final visitRepositoryProvider = Provider<VisitRepository>(
-  (ref) => AppConfig.useMocks
+  (ref) => !AppConfig.isLive('visits')
       ? MockVisitRepository(clock: ref.watch(clockProvider))
       : LiveVisitRepository(
           DonneursApi(ref.watch(apiClientProvider)),
@@ -31,8 +31,9 @@ final visitRepositoryProvider = Provider<VisitRepository>(
 );
 
 final deferralRepositoryProvider = Provider<DeferralRepository>(
-  (ref) =>
-      AppConfig.useMocks ? MockDeferralRepository() : LiveDeferralRepository(),
+  (ref) => !AppConfig.isLive('deferrals')
+      ? MockDeferralRepository()
+      : LiveDeferralRepository(),
 );
 
 /// The day at a glance (C1).

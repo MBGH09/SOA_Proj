@@ -19,7 +19,7 @@ import '../../../donor/presentation/providers/certificate_providers.dart';
 /// A compensation number is checked against the certificate service, as the
 /// contract's `POST /demandes/{id}/compensations` does (S6-08).
 final requestRepositoryProvider = Provider<RequestRepository>(
-  (ref) => AppConfig.useMocks
+  (ref) => !AppConfig.isLive('requests')
       ? MockRequestRepository(
           ref.watch(clockProvider),
           certificates: ref.watch(certificateRepositoryProvider),
@@ -32,7 +32,7 @@ final requestRepositoryProvider = Provider<RequestRepository>(
 
 /// Stock levels and thresholds, shared by H4 and the admin screens.
 final stockRepositoryProvider = Provider<StockRepository>(
-  (ref) => AppConfig.useMocks
+  (ref) => !AppConfig.isLive('stock')
       ? MockStockRepository(ref.watch(clockProvider))
       : LiveStockRepository(
           DemandesApi(ref.watch(apiClientProvider)),
