@@ -245,47 +245,54 @@
 				<groupId>org.springframework.boot</groupId>
 				<artifactId>spring-boot-maven-plugin</artifactId>
 			</plugin>
-
-			<!-- M2E lifecycle mapping: tell Eclipse how to handle the code-gen plugins -->
-			<plugin>
-				<groupId>org.eclipse.m2e</groupId>
-				<artifactId>lifecycle-mapping</artifactId>
-				<version>1.0.0</version>
-				<configuration>
-					<lifecycleMappingMetadata>
-						<pluginExecutions>
-							<!-- Protobuf plugin cannot run inside Eclipse (needs native protoc).
-							     Ignore it; the stubs are pre-generated in target/ and added
-							     as source folders by build-helper above. -->
-							<pluginExecution>
-								<pluginExecutionFilter>
-									<groupId>org.xolstice.maven.plugins</groupId>
-									<artifactId>protobuf-maven-plugin</artifactId>
-									<versionRange>[0,)</versionRange>
-									<goals>
-										<goal>compile</goal>
-										<goal>compile-custom</goal>
-									</goals>
-								</pluginExecutionFilter>
-								<action><ignore/></action>
-							</pluginExecution>
-							<!-- JAXB plugin: execute normally so Eclipse generates the SOAP stubs -->
-							<pluginExecution>
-								<pluginExecutionFilter>
-									<groupId>org.jvnet.jaxb</groupId>
-									<artifactId>jaxb-maven-plugin</artifactId>
-									<versionRange>[0,)</versionRange>
-									<goals>
-										<goal>generate</goal>
-									</goals>
-								</pluginExecutionFilter>
-								<action><execute><runOnIncremental>false</runOnIncremental></execute></action>
-							</pluginExecution>
-						</pluginExecutions>
-					</lifecycleMappingMetadata>
-				</configuration>
-			</plugin>
 		</plugins>
+
+		<pluginManagement>
+			<plugins>
+				<!-- M2E lifecycle mapping: tell Eclipse how to handle the code-gen plugins.
+				     This MUST be under pluginManagement, otherwise m2e ignores it. -->
+				<plugin>
+					<groupId>org.eclipse.m2e</groupId>
+					<artifactId>lifecycle-mapping</artifactId>
+					<version>1.0.0</version>
+					<configuration>
+						<lifecycleMappingMetadata>
+							<pluginExecutions>
+								<!-- Protobuf plugin cannot run inside Eclipse (needs native protoc)
+								     and reads contracts/ outside the Eclipse project base. Ignore
+								     it; run "mvn generate-sources" (or any Maven build) once from
+								     the command line, then build/run the project in Eclipse. -->
+								<pluginExecution>
+									<pluginExecutionFilter>
+										<groupId>org.xolstice.maven.plugins</groupId>
+										<artifactId>protobuf-maven-plugin</artifactId>
+										<versionRange>[0,)</versionRange>
+										<goals>
+											<goal>compile</goal>
+											<goal>compile-custom</goal>
+										</goals>
+									</pluginExecutionFilter>
+									<action><ignore/></action>
+								</pluginExecution>
+								<!-- Same reason: the XSD lives in contracts/ at the repo root, which
+								     m2e refuses to read from an Eclipse project based in the module. -->
+								<pluginExecution>
+									<pluginExecutionFilter>
+										<groupId>org.jvnet.jaxb</groupId>
+										<artifactId>jaxb-maven-plugin</artifactId>
+										<versionRange>[0,)</versionRange>
+										<goals>
+											<goal>generate</goal>
+										</goals>
+									</pluginExecutionFilter>
+									<action><ignore/></action>
+								</pluginExecution>
+							</pluginExecutions>
+						</lifecycleMappingMetadata>
+					</configuration>
+				</plugin>
+			</plugins>
+		</pluginManagement>
 	</build>
 
 </project>

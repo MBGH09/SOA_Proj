@@ -469,6 +469,9 @@ class DonStockGrpcServiceTest {
 
         when(prelevementRepo.findByDonId("don-mobile")).thenReturn(Optional.empty());
         when(prelevementRepo.save(any(Prelevement.class))).thenAnswer(i -> i.getArgument(0));
+        when(prelevementRepo.compareAndSetStatut(
+                eq("don-mobile"), eq("A_DECLARER"), eq("QUALIFICATION_EN_COURS"), anyString()))
+                .thenReturn(1);
         when(centreResolver.resolveStockCentreId("lieu-mobile-crts-sfax"))
                 .thenReturn("lieu-crts-sfax");
 
@@ -501,6 +504,69 @@ class DonStockGrpcServiceTest {
         assertThat(crtsStock.getEnQualification()).isEqualTo(3);
         // No stock row is ever created/updated at the mobile collecting place.
         verify(stockRepo, never()).findByKeyForUpdate(eq("lieu-mobile-crts-sfax"), anyString(), anyString());
+    }
+
+    @Test
+    void enregistrerPrelevement_concurrentRetry_incrementsQualificationStockOnce() {
+        Prelevement pending = new Prelevement();
+        pending.setDonId("don-race");
+        pending.setCentreId("lieu-crts-sfax");
+        pending.setGroupeSanguin("O_NEG");
+        pending.setVolumeMl(450);
+        pending.setStatut("A_DECLARER");
+
+        // Both overlapping callers loaded the row while it was still A_DECLARER.
+        Prelevement pendingRetry = new Prelevement();
+        pendingRetry.setDonId("don-race");
+        pendingRetry.setCentreId("lieu-crts-sfax");
+        pendingRetry.setGroupeSanguin("O_NEG");
+        pendingRetry.setVolumeMl(450);
+        pendingRetry.setStatut("A_DECLARER");
+
+        when(prelevementRepo.findByDonId("don-race"))
+                .thenReturn(Optional.of(pending), Optional.of(pendingRetry));
+        when(centreResolver.resolveStockCentreId("lieu-crts-sfax")).thenReturn("lieu-crts-sfax");
+
+        tn.iit.blood.donstock.soap.client.EnregistrerPrelevementResponse soapResp =
+                new tn.iit.blood.donstock.soap.client.EnregistrerPrelevementResponse();
+        soapResp.setNumeroDonNational("DN-RACE");
+        soapResp.setStatut("QUALIFICATION_EN_COURS");
+        when(cntsClient.enregistrerPrelevement(
+                anyString(), anyString(), anyInt(), anyString(), any()))
+                .thenReturn(soapResp);
+
+        StockNiveau crtsStock = stock("lieu-crts-sfax", "O_NEG", "CGR", 10, 10);
+        when(stockRepo.findByKeyForUpdate(eq("lieu-crts-sfax"), eq("O_NEG"), anyString()))
+                .thenReturn(Optional.of(crtsStock));
+        // First caller wins the DB transition; the overlapping retry loses it.
+        when(prelevementRepo.compareAndSetStatut(
+                eq("don-race"), eq("A_DECLARER"), eq("QUALIFICATION_EN_COURS"), eq("DN-RACE")))
+                .thenReturn(1, 0);
+
+        EnregistrerPrelevementRequest req = EnregistrerPrelevementRequest.newBuilder()
+                .setDonId("don-race").setDonneurId("donneur-1")
+                .setCentreId("lieu-crts-sfax").setGroupeSanguin(GroupeSanguin.O_NEG)
+                .setVolumeMl(450).setDatePrelevement("2026-11-20").build();
+
+        @SuppressWarnings("unchecked")
+        StreamObserver<EnregistrerPrelevementResponse> first = mock(StreamObserver.class);
+        @SuppressWarnings("unchecked")
+        StreamObserver<EnregistrerPrelevementResponse> second = mock(StreamObserver.class);
+
+        service.enregistrerPrelevement(req, first);
+        service.enregistrerPrelevement(req, second);
+
+        // Both callers get the same idempotent answer...
+        verify(first).onNext(any(EnregistrerPrelevementResponse.class));
+        verify(first).onCompleted();
+        verify(second).onNext(any(EnregistrerPrelevementResponse.class));
+        verify(second).onCompleted();
+        // ...both attempted the atomic claim...
+        verify(prelevementRepo, times(2)).compareAndSetStatut(
+                eq("don-race"), eq("A_DECLARER"), eq("QUALIFICATION_EN_COURS"), eq("DN-RACE"));
+        // ...but only the winner added one pouch per component to the stock.
+        assertThat(crtsStock.getEnQualification()).isEqualTo(3);
+        verify(stockRepo, times(3)).findByKeyForUpdate(eq("lieu-crts-sfax"), eq("O_NEG"), anyString());
     }
 
     @Test

@@ -274,6 +274,9 @@ class DonStockGrpcInProcessTest {
     void enregistrerPrelevement_success_and_certificat_success() throws Exception {
         when(prelevementRepo.findByDonId(anyString())).thenReturn(Optional.empty());
         when(prelevementRepo.save(any(Prelevement.class))).thenAnswer(i -> i.getArgument(0));
+        when(prelevementRepo.compareAndSetStatut(
+                anyString(), eq("A_DECLARER"), eq("QUALIFICATION_EN_COURS"), anyString()))
+                .thenReturn(1);
         when(centreResolver.resolveStockCentreId("lieu-mobile-crts-sfax"))
                 .thenReturn("lieu-crts-sfax");
         when(stockRepo.findByKeyForUpdate(eq("lieu-crts-sfax"), eq("O_NEG"), anyString()))

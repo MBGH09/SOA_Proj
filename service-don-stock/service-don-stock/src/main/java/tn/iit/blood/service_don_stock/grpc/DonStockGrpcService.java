@@ -388,10 +388,21 @@ public class DonStockGrpcService extends DonStockServiceGrpc.DonStockServiceImpl
             return;
         }
 
+        // Two callers may have observed A_DECLARER before either SOAP call returned
+        // and both then receive the same idempotent CNTS answer. Only the caller
+        // that wins this atomic A_DECLARER → QUALIFICATION_EN_COURS transition may
+        // increment en_qualification, otherwise phantom pouches are created.
         inTransaction(() -> {
+            int claimed = prelevementRepo.compareAndSetStatut(
+                    p.getDonId(), "A_DECLARER", "QUALIFICATION_EN_COURS",
+                    soapResp.getNumeroDonNational());
+            if (claimed == 0) {
+                log.info("Prelevement {} was already declared by a concurrent call; "
+                        + "skipping qualification stock increment", p.getDonId());
+                return null;
+            }
             p.setNumeroDonNational(soapResp.getNumeroDonNational());
             p.setStatut("QUALIFICATION_EN_COURS");
-            prelevementRepo.save(p);
 
             List<StockNiveau> changed = new ArrayList<>();
             for (String composant : ALL_COMPOSANTS) {
