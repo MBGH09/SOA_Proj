@@ -8,6 +8,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tn.iit.blood.donstock.v1.*;
@@ -158,7 +159,15 @@ public class DonStockGrpcService extends DonStockServiceGrpc.DonStockServiceImpl
 
             // --- Local path (S4-04) — one transaction, FOR UPDATE lock released on commit ---
             if (lieu.isStockLocal()) {
-                Reservation local = inTransaction(() -> tryReserveLocally(request, lieu.getId()));
+                Reservation local;
+                try {
+                    local = inTransaction(() -> tryReserveLocally(request, lieu.getId()));
+                } catch (DataIntegrityViolationException duplicateInsert) {
+                    // A concurrent first call stored this demande first; its stock
+                    // reservation is the one that stands (ours rolled back).
+                    answerStoredReservation(request.getDemandeId(), duplicateInsert, responseObserver);
+                    return;
+                }
                 if (local != null) {
                     responseObserver.onNext(toVerifierResponse(local));
                     responseObserver.onCompleted();
@@ -168,11 +177,20 @@ public class DonStockGrpcService extends DonStockServiceGrpc.DonStockServiceImpl
             }
 
             // --- Persist the pending reservation before the SOAP call (no transaction stays open) ---
-            Reservation pending = inTransaction(() -> {
-                Reservation r = buildReservation(request, lieu.getId());
-                r.setStatut(ReservationStatuts.EN_ATTENTE_CONFIRMATION);
-                return reservationRepo.save(r);
-            });
+            // Two concurrent first calls can both miss the idempotency lookup above and then
+            // race on the unique demande_id; the loser answers with the winner's row instead
+            // of INTERNAL (R18).
+            Reservation pending;
+            try {
+                pending = inTransaction(() -> {
+                    Reservation r = buildReservation(request, lieu.getId());
+                    r.setStatut(ReservationStatuts.EN_ATTENTE_CONFIRMATION);
+                    return reservationRepo.save(r);
+                });
+            } catch (DataIntegrityViolationException duplicateInsert) {
+                answerStoredReservation(request.getDemandeId(), duplicateInsert, responseObserver);
+                return;
+            }
 
             tn.iit.blood.donstock.soap.client.DemanderApprovisionnementResponse soapResp;
             try {
@@ -331,30 +349,34 @@ public class DonStockGrpcService extends DonStockServiceGrpc.DonStockServiceImpl
             // Idempotency
             Optional<Prelevement> existing = prelevementRepo.findByDonId(request.getDonId());
             if (existing.isPresent()) {
-                Prelevement p = existing.get();
-                if ("A_DECLARER".equals(p.getStatut())) {
-                    declareToCnts(p, request.getDatePrelevement(), responseObserver);
-                    return;
-                }
-                responseObserver.onNext(EnregistrerPrelevementResponse.newBuilder()
-                        .setNumeroDonNational(p.getNumeroDonNational() != null ? p.getNumeroDonNational() : "")
-                        .setStatut(p.getStatut())
-                        .build());
-                responseObserver.onCompleted();
+                answerStoredPrelevement(existing.get(), request.getDatePrelevement(), responseObserver);
                 return;
             }
 
             // Insert as A_DECLARER in a short transaction, then call CNTS outside it.
-            Prelevement p = inTransaction(() -> {
-                Prelevement fresh = new Prelevement();
-                fresh.setDonId(request.getDonId());
-                fresh.setDonneurId(request.getDonneurId());
-                fresh.setCentreId(request.getCentreId());
-                fresh.setGroupeSanguin(request.getGroupeSanguin().name());
-                fresh.setVolumeMl(request.getVolumeMl());
-                fresh.setStatut("A_DECLARER");
-                return prelevementRepo.save(fresh);
-            });
+            // Two concurrent first calls can both miss findByDonId() above and then race
+            // on the unique don_id: the loser must answer with the winner's row instead
+            // of INTERNAL, so a repeated don_id stays idempotent (R18).
+            Prelevement p;
+            try {
+                p = inTransaction(() -> {
+                    Prelevement fresh = new Prelevement();
+                    fresh.setDonId(request.getDonId());
+                    fresh.setDonneurId(request.getDonneurId());
+                    fresh.setCentreId(request.getCentreId());
+                    fresh.setGroupeSanguin(request.getGroupeSanguin().name());
+                    fresh.setVolumeMl(request.getVolumeMl());
+                    fresh.setStatut("A_DECLARER");
+                    return prelevementRepo.save(fresh);
+                });
+            } catch (DataIntegrityViolationException duplicateInsert) {
+                Prelevement winner = prelevementRepo.findByDonId(request.getDonId())
+                        .orElseThrow(() -> duplicateInsert);
+                log.info("Concurrent first call already inserted don {}; answering with the stored row",
+                        request.getDonId());
+                answerStoredPrelevement(winner, request.getDatePrelevement(), responseObserver);
+                return;
+            }
 
             declareToCnts(p, request.getDatePrelevement(), responseObserver);
 
@@ -362,6 +384,20 @@ public class DonStockGrpcService extends DonStockServiceGrpc.DonStockServiceImpl
             log.error("Unexpected error in enregistrerPrelevement", e);
             responseObserver.onError(Status.INTERNAL.withDescription(e.getMessage()).asRuntimeException());
         }
+    }
+
+    /** Answers a don that is already stored, resuming the declaration when it is still pending. */
+    private void answerStoredPrelevement(Prelevement p, String datePrelevement,
+                                         StreamObserver<tn.iit.blood.donstock.v1.EnregistrerPrelevementResponse> responseObserver) {
+        if ("A_DECLARER".equals(p.getStatut())) {
+            declareToCnts(p, datePrelevement, responseObserver);
+            return;
+        }
+        responseObserver.onNext(EnregistrerPrelevementResponse.newBuilder()
+                .setNumeroDonNational(p.getNumeroDonNational() != null ? p.getNumeroDonNational() : "")
+                .setStatut(p.getStatut())
+                .build());
+        responseObserver.onCompleted();
     }
 
     private void declareToCnts(Prelevement p, String datePrelevement,
@@ -578,6 +614,22 @@ public class DonStockGrpcService extends DonStockServiceGrpc.DonStockServiceImpl
                 .setCentreSource(r.getCentreSource() != null ? r.getCentreSource() : "")
                 .setEtaMinutes(r.getEtaMinutes() != null ? r.getEtaMinutes() : 0)
                 .build();
+    }
+
+    /**
+     * Two concurrent first calls can both miss findByDemandeId() and then race on the
+     * unique demande_id. The loser answers with the reservation the winner stored,
+     * instead of surfacing INTERNAL, so a repeated demande_id stays idempotent (R18).
+     */
+    private void answerStoredReservation(String demandeId, RuntimeException duplicateInsert,
+                                         StreamObserver<VerifierEtReserverResponse> responseObserver) {
+        Optional<Reservation> stored = reservationRepo.findByDemandeId(demandeId);
+        if (stored.isEmpty()) {
+            throw duplicateInsert;
+        }
+        log.info("Concurrent first call already inserted demande {}; answering with the stored row", demandeId);
+        responseObserver.onNext(toVerifierResponse(stored.get()));
+        responseObserver.onCompleted();
     }
 
     /** ISO-8601 date (yyyy-MM-dd), offset date-time or UTC instant → local date. */

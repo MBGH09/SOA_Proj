@@ -12,6 +12,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.annotation.Transactional;
@@ -211,6 +212,43 @@ class DonStockGrpcServiceTest {
         verify(lieuRepo, never()).findById(any());
     }
 
+    @Test
+    void verifierEtReserver_concurrentFirstInsert_returnsStoredReservation() {
+        @SuppressWarnings("unchecked")
+        StreamObserver<VerifierEtReserverResponse> obs = mock(StreamObserver.class);
+
+        when(lieuRepo.findById("lieu-clinique-sfax"))
+                .thenReturn(Optional.of(lieu("lieu-clinique-sfax", false)));
+
+        Reservation winner = new Reservation();
+        winner.setDemandeId("d-dup");
+        winner.setStatut(StatutReservation.APPROVISIONNEMENT_COMMANDE.name());
+        winner.setReference("REF-WINNER");
+        winner.setCentreSource("CRTS-SFAX");
+        winner.setEtaMinutes(45);
+
+        // Both callers saw no row; the other one won the unique demande_id insert.
+        when(reservationRepo.findByDemandeId("d-dup"))
+                .thenReturn(Optional.empty(), Optional.of(winner));
+        when(reservationRepo.save(any(Reservation.class)))
+                .thenThrow(new DataIntegrityViolationException("duplicate key demande_id"));
+
+        service.verifierEtReserver(VerifierEtReserverRequest.newBuilder()
+                .setDemandeId("d-dup").setLieuId("lieu-clinique-sfax")
+                .setGroupeSanguin(GroupeSanguin.A_POS).setComposant(Composant.CGR)
+                .setUrgence(Urgence.NORMALE).setQuantite(2).build(), obs);
+
+        ArgumentCaptor<VerifierEtReserverResponse> cap =
+                ArgumentCaptor.forClass(VerifierEtReserverResponse.class);
+        verify(obs).onNext(cap.capture());
+        verify(obs).onCompleted();
+        verify(obs, never()).onError(any());
+        assertThat(cap.getValue().getStatut()).isEqualTo(StatutReservation.APPROVISIONNEMENT_COMMANDE);
+        assertThat(cap.getValue().getReference()).isEqualTo("REF-WINNER");
+        // The losing call must not place a second CNTS order.
+        verifyNoInteractions(cntsClient);
+    }
+
     // ================================================================
     // EnregistrerPrelevement — validation
     // ================================================================
@@ -267,6 +305,38 @@ class DonStockGrpcServiceTest {
         verify(obs).onCompleted();
         assertThat(cap.getValue().getNumeroDonNational()).isEqualTo("DN-2026-000042");
         // CNTS must not be called a second time
+        verify(cntsClient, never()).enregistrerPrelevement(any(), any(), anyInt(), any(), any());
+    }
+
+    @Test
+    void enregistrerPrelevement_concurrentFirstInsert_returnsStoredAnswer() {
+        @SuppressWarnings("unchecked")
+        StreamObserver<EnregistrerPrelevementResponse> obs = mock(StreamObserver.class);
+
+        Prelevement winner = new Prelevement();
+        winner.setDonId("don-dup");
+        winner.setStatut("QUALIFICATION_EN_COURS");
+        winner.setNumeroDonNational("DN-WINNER");
+
+        // Both callers saw no row; the other one won the unique don_id insert.
+        when(prelevementRepo.findByDonId("don-dup"))
+                .thenReturn(Optional.empty(), Optional.of(winner));
+        when(prelevementRepo.save(any(Prelevement.class)))
+                .thenThrow(new DataIntegrityViolationException("duplicate key don_id"));
+
+        service.enregistrerPrelevement(EnregistrerPrelevementRequest.newBuilder()
+                .setDonId("don-dup").setDonneurId("donneur-1")
+                .setCentreId("lieu-crts-sfax").setGroupeSanguin(GroupeSanguin.O_NEG)
+                .setVolumeMl(450).setDatePrelevement("2026-11-20").build(), obs);
+
+        ArgumentCaptor<EnregistrerPrelevementResponse> cap =
+                ArgumentCaptor.forClass(EnregistrerPrelevementResponse.class);
+        verify(obs).onNext(cap.capture());
+        verify(obs).onCompleted();
+        verify(obs, never()).onError(any());
+        assertThat(cap.getValue().getNumeroDonNational()).isEqualTo("DN-WINNER");
+        assertThat(cap.getValue().getStatut()).isEqualTo("QUALIFICATION_EN_COURS");
+        // The losing call must not declare the donation a second time.
         verify(cntsClient, never()).enregistrerPrelevement(any(), any(), anyInt(), any(), any());
     }
 
