@@ -1,5 +1,6 @@
 package com.service_donneurs.service;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 import org.springframework.http.HttpStatus;
@@ -7,6 +8,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.service_donneurs.config.BloodRulesProperties;
 import com.service_donneurs.dto.DonStartRequest;
 import com.service_donneurs.dto.EligibilityResponse;
 import com.service_donneurs.dto.EntretienRequest;
@@ -21,6 +23,7 @@ import com.service_donneurs.model.EtapeDon;
 import com.service_donneurs.model.EtapeDonType;
 import com.service_donneurs.model.RendezVous;
 import com.service_donneurs.model.StatutSynchro;
+import com.service_donneurs.repository.AjournementRepository;
 import com.service_donneurs.repository.CentreRepository;
 import com.service_donneurs.repository.DonRepository;
 import com.service_donneurs.repository.DonneurRepository;
@@ -31,149 +34,151 @@ import com.service_donneurs.repository.RendezVousRepository;
 @Transactional
 public class DonService {
 
-    private static final int VOLUME_PRELEVEMENT_ML = 450;
-    private static final int REPOS_MIN_MINUTES = 15;
+     
+        private final BloodRulesProperties rules;
+        private final DonRepository donRepository;
+        private final EtapeDonRepository etapeDonRepository;
 
-    private final DonRepository donRepository;
-    private final EtapeDonRepository etapeDonRepository;
+        private final DonneurRepository donneurRepository;
+        private final CentreRepository centreRepository;
+        private final RendezVousRepository rendezVousRepository;
 
-    private final DonneurRepository donneurRepository;
-    private final CentreRepository centreRepository;
-    private final RendezVousRepository rendezVousRepository;
+        private final EligibilityService eligibilityService;
+        private final AjournementRepository ajournementRepository;
 
-    private final EligibilityService eligibilityService;
+        public DonService(
+                        DonRepository donRepository,
+                        EtapeDonRepository etapeDonRepository,
+                        DonneurRepository donneurRepository,
+                        CentreRepository centreRepository,
+                        RendezVousRepository rendezVousRepository,
+                        EligibilityService eligibilityService,
+                        AjournementRepository ajournementRepository,
+                        BloodRulesProperties rules) {
 
-    public DonService(
-            DonRepository donRepository,
-            EtapeDonRepository etapeDonRepository,
-            DonneurRepository donneurRepository,
-            CentreRepository centreRepository,
-            RendezVousRepository rendezVousRepository,
-            EligibilityService eligibilityService) {
-
-        this.donRepository = donRepository;
-        this.etapeDonRepository = etapeDonRepository;
-        this.donneurRepository = donneurRepository;
-        this.centreRepository = centreRepository;
-        this.rendezVousRepository = rendezVousRepository;
-        this.eligibilityService = eligibilityService;
-    }
-
-    public Don startDon(DonStartRequest request) {
-
-        Donneur donneur = donneurRepository
-                .findById(request.donneurId())
-                .orElseThrow(() ->
-                        new ResponseStatusException(
-                                HttpStatus.NOT_FOUND,
-                                "Donneur introuvable"));
-
-        Centre centre = centreRepository
-                .findById(request.centreId())
-                .orElseThrow(() ->
-                        new ResponseStatusException(
-                                HttpStatus.NOT_FOUND,
-                                "Centre introuvable"));
-
-        if (!donneur.getCin().equals(request.cin())) {
-
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "CIN incorrect");
+                this.donRepository = donRepository;
+                this.etapeDonRepository = etapeDonRepository;
+                this.donneurRepository = donneurRepository;
+                this.centreRepository = centreRepository;
+                this.rendezVousRepository = rendezVousRepository;
+                this.eligibilityService = eligibilityService;
+                this.ajournementRepository = ajournementRepository;
+                this.rules = rules;
         }
 
-        EligibilityResponse result =
-                eligibilityService.verifier(
-                        donneur,
-                        false);
+        public Don startDon(DonStartRequest request) {
 
-        if (!result.eligible()) {
+                Donneur donneur = donneurRepository
+                                .findById(request.donneurId())
+                                .orElseThrow(() -> new ResponseStatusException(
+                                                HttpStatus.NOT_FOUND,
+                                                "Donneur introuvable"));
 
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    result.motif());
+                Centre centre = centreRepository
+                                .findById(request.centreId())
+                                .orElseThrow(() -> new ResponseStatusException(
+                                                HttpStatus.NOT_FOUND,
+                                                "Centre introuvable"));
+
+                if (!donneur.getCin().equals(request.cin())) {
+
+                        throw new ResponseStatusException(
+                                        HttpStatus.CONFLICT,
+                                        "CIN incorrect");
+                }
+                EligibilityResponse result = eligibilityService.verifier(
+                                donneur,
+                                hasActiveDeferral(
+                                                donneur.getId()));
+
+                if (!result.eligible()) {
+
+                        throw new ResponseStatusException(
+                                        HttpStatus.CONFLICT,
+                                        result.motif());
+                }
+                Don don = new Don();
+
+                don.setDonneur(donneur);
+                don.setCentre(centre);
+
+                don.setEtape(
+                                EtapeDonType.ACCUEIL);
+
+                don.setStatutSynchro(
+                                StatutSynchro.A_SYNCHRONISER);
+
+                don.setCertificatStatut(
+                                CertificatStatut.A_EMETTRE);
+
+                if (request.rendezVousId() != null) {
+
+                        RendezVous rendezVous = rendezVousRepository
+                                        .findById(request.rendezVousId())
+                                        .orElseThrow(() -> new ResponseStatusException(
+                                                        HttpStatus.NOT_FOUND,
+                                                        "Rendez-vous introuvable"));
+
+                        don.setRendezVous(rendezVous);
+                }
+
+                don = donRepository.save(don);
+
+                saveStep(
+                                don,
+                                EtapeDonType.ACCUEIL,
+                                request.questionnaire());
+
+                return don;
         }
 
-        Don don = new Don();
+        public Don getDon(Long id) {
 
-        don.setDonneur(donneur);
-        don.setCentre(centre);
-
-        don.setEtape(
-                EtapeDonType.ACCUEIL);
-
-        don.setStatutSynchro(
-                StatutSynchro.A_SYNCHRONISER);
-
-        don.setCertificatStatut(
-                CertificatStatut.A_EMETTRE);
-
-        if (request.rendezVousId() != null) {
-
-            RendezVous rendezVous =
-                    rendezVousRepository
-                            .findById(request.rendezVousId())
-                            .orElseThrow(() ->
-                                    new ResponseStatusException(
-                                            HttpStatus.NOT_FOUND,
-                                            "Rendez-vous introuvable"));
-
-            don.setRendezVous(rendezVous);
+                return donRepository.findById(id)
+                                .orElseThrow(() -> new ResponseStatusException(
+                                                HttpStatus.NOT_FOUND,
+                                                "Don introuvable"));
         }
 
-        don = donRepository.save(don);
+        public Don entretien(
+                        Long id,
+                        EntretienRequest request) {
 
-        saveStep(
-                don,
-                EtapeDonType.ACCUEIL,
-                request.questionnaire());
+                Don don = getDon(id);
 
-        return don;
-    }
+                if (don.getEtape() != EtapeDonType.ACCUEIL) {
 
-    public Don getDon(Long id) {
+                        throw new ResponseStatusException(
+                                        HttpStatus.CONFLICT,
+                                        "Etape invalide");
+                }
 
-        return donRepository.findById(id)
-                .orElseThrow(() ->
-                        new ResponseStatusException(
-                                HttpStatus.NOT_FOUND,
-                                "Don introuvable"));
-    }
+                don.setDecision(request.decision());
 
-    public Don entretien(
-            Long id,
-            EntretienRequest request) {
+                saveStep(
+                                don,
+                                EtapeDonType.ENTRETIEN_MEDICAL,
+                                "TA=" + request.tension()
+                                                + ",Hb=" + request.hemoglobine()
+                                                + ",Decision=" + request.decision());
 
-        Don don = getDon(id);
+                if (request.decision() == DecisionDon.INAPTE) {
 
-        if (don.getEtape() != EtapeDonType.ACCUEIL) {
+                        don.setEtape(EtapeDonType.REFUSE);
 
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "Etape invalide");
+                        return donRepository.save(don);
+                }
+                if (request.decision() == null) {
+
+                        throw new ResponseStatusException(
+                                        HttpStatus.BAD_REQUEST,
+                                        "Decision obligatoire");
+                }
+                don.setEtape(
+                                EtapeDonType.ENTRETIEN_MEDICAL);
+
+                return donRepository.save(don);
         }
-
-        don.setDecision(request.decision());
-
-        saveStep(
-                don,
-                EtapeDonType.ENTRETIEN_MEDICAL,
-                "TA=" + request.tension()
-                        + ",Hb=" + request.hemoglobine()
-                        + ",Decision=" + request.decision());
-
-        if (request.decision() == DecisionDon.INAPTE) {
-
-            don.setEtape(EtapeDonType.REFUSE);
-
-            return donRepository.save(don);
-        }
-
-        don.setEtape(
-                EtapeDonType.ENTRETIEN_MEDICAL);
-
-        return donRepository.save(don);
-    }
 
     public Don prelevement(
             Long id,
@@ -189,13 +194,15 @@ public class DonService {
                     "Etape invalide");
         }
 
-        if (!request.volume()
-                .equals(VOLUME_PRELEVEMENT_ML)) {
+    if (!request.volume()
+        .equals(rules.getVolumePrelevementMl())) {
 
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "Le volume doit etre 450 ml");
-        }
+    throw new ResponseStatusException(
+            HttpStatus.CONFLICT,
+            "Le volume doit etre "
+                    + rules.getVolumePrelevementMl()
+                    + " ml");
+}
 
         don.setEtape(
                 EtapeDonType.PRELEVEMENT);
@@ -209,60 +216,78 @@ public class DonService {
         return donRepository.save(don);
     }
 
-    public Don repos(
-            Long id,
-            ReposRequest request) {
+        public Don repos(
+                        Long id,
+                        ReposRequest request) {
 
-        Don don = getDon(id);
+                Don don = getDon(id);
 
-        if (don.getEtape()
-                != EtapeDonType.PRELEVEMENT) {
+                if (don.getEtape() != EtapeDonType.PRELEVEMENT) {
 
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "Etape invalide");
+                        throw new ResponseStatusException(
+                                        HttpStatus.CONFLICT,
+                                        "Etape invalide");
+                }
+
+             if (request.dureeMinutes()
+        < rules.getReposMinMinutes()) {
+
+    throw new ResponseStatusException(
+            HttpStatus.CONFLICT,
+            "Repos minimum "
+                    + rules.getReposMinMinutes()
+                    + " minutes");
+}
+
+                saveStep(
+                                don,
+                                EtapeDonType.REPOS,
+                                "Repos=" + request.dureeMinutes());
+
+                don.setEtape(
+                                EtapeDonType.TERMINE);
+
+                if (don.getRendezVous() != null) {
+
+                        don.getRendezVous()
+                                        .setStatut("TERMINE");
+
+                        rendezVousRepository.save(
+                                        don.getRendezVous());
+                }
+
+                return donRepository.save(don);
         }
 
-        if (request.dureeMinutes()
-                < REPOS_MIN_MINUTES) {
+        private void saveStep(
+                        Don don,
+                        EtapeDonType etape,
+                        String donnees) {
 
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "Repos minimum 15 minutes");
+                EtapeDon historique = new EtapeDon();
+
+                historique.setDon(don);
+                historique.setEtape(etape);
+                historique.setDateHeure(LocalDateTime.now());
+                historique.setDonnees(donnees);
+
+                etapeDonRepository.save(historique);
         }
 
-        saveStep(
-                don,
-                EtapeDonType.REPOS,
-                "Repos=" + request.dureeMinutes());
+        private boolean hasActiveDeferral(
+                        Long donneurId) {
 
-        don.setEtape(
-                EtapeDonType.TERMINE);
+                return ajournementRepository
+                                .findByDonneurId(donneurId)
+                                .stream()
+                                .anyMatch(a ->
 
-        if (don.getRendezVous() != null) {
+                                !a.getDateDebut()
+                                                .isAfter(LocalDate.now())
 
-            don.getRendezVous()
-                    .setStatut("TERMINE");
+                                                &&
 
-            rendezVousRepository.save(
-                    don.getRendezVous());
+                                                !a.getDateFin()
+                                                                .isBefore(LocalDate.now()));
         }
-
-        return donRepository.save(don);
-    }
-
-    private void saveStep(
-            Don don,
-            EtapeDonType etape,
-            String donnees) {
-
-        EtapeDon historique = new EtapeDon();
-
-        historique.setDon(don);
-        historique.setEtape(etape);
-        historique.setDateHeure(LocalDateTime.now());
-        historique.setDonnees(donnees);
-
-        etapeDonRepository.save(historique);
-    }
 }

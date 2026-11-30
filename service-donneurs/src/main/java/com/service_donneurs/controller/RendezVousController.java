@@ -4,7 +4,7 @@ import com.service_donneurs.dto.RendezVousRequest;
 import com.service_donneurs.dto.RendezVousResponse;
 import com.service_donneurs.service.RendezVousService;
 import org.springframework.web.bind.annotation.*;
-
+import org.springframework.http.HttpStatus;
 import java.util.List;
 
 @RestController
@@ -39,12 +39,13 @@ public class RendezVousController {
         return rendezVousService.getByDonneur(id);
     }
 
-    @PostMapping
-    public RendezVousResponse create(
-            @RequestBody RendezVousRequest request) {
+  @PostMapping
+@ResponseStatus(HttpStatus.CREATED)
+public RendezVousResponse create(
+        @RequestBody RendezVousRequest request) {
 
-        return rendezVousService.create(request);
-    }
+    return rendezVousService.create(request);
+}
 
     @PutMapping("/{id}/annuler")
     public RendezVousResponse annuler(
@@ -59,4 +60,5 @@ public class RendezVousController {
 
         rendezVousService.delete(id);
     }
+    
 }

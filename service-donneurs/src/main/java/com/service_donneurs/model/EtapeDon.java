@@ -22,8 +22,8 @@ public class EtapeDon {
     @Column(name = "date_heure")
     private LocalDateTime dateHeure;
 
-    @Column(columnDefinition = "jsonb")
-    private String donnees;
+  @Column(name = "donnees")
+private String donnees;
 
     public Long getId() {
         return id;
