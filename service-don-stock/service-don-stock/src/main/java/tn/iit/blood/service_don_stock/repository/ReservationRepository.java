@@ -1,6 +1,9 @@
 package tn.iit.blood.service_don_stock.repository;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import tn.iit.blood.service_don_stock.model.Reservation;
 
 import java.time.Instant;
@@ -17,4 +20,30 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
     List<Reservation> findByStatutIn(Collection<String> statuts);
 
     List<Reservation> findByStatutAndCreatedAtBefore(String statut, Instant before);
+
+    /**
+     * Atomic compare-and-set used to serialize the confirmation of one demande.
+     *
+     * The initial caller stores the reservation as EN_ATTENTE_CONFIRMATION before
+     * its first SOAP call, so RetryConfirmerJob can resend the same demandeId while
+     * that call is still running. Both answers are idempotent at the CNTS (R18),
+     * but only the caller whose UPDATE actually flips the status may increase
+     * en_transit, otherwise two success paths create phantom stock.
+     *
+     * @return 1 when this caller won the transition, 0 when another caller already did
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE Reservation r " +
+           "SET r.statut = :newStatut, " +
+           "    r.reference = :reference, " +
+           "    r.centreSource = :centreSource, " +
+           "    r.etaMinutes = :etaMinutes, " +
+           "    r.updatedAt = CURRENT_TIMESTAMP " +
+           "WHERE r.demandeId = :demandeId AND r.statut = :expectedStatut")
+    int compareAndSetStatut(@Param("demandeId") String demandeId,
+                            @Param("expectedStatut") String expectedStatut,
+                            @Param("newStatut") String newStatut,
+                            @Param("reference") String reference,
+                            @Param("centreSource") String centreSource,
+                            @Param("etaMinutes") Integer etaMinutes);
 }

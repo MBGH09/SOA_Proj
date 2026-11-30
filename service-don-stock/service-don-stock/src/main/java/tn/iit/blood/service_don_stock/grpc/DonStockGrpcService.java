@@ -206,13 +206,25 @@ public class DonStockGrpcService extends DonStockServiceGrpc.DonStockServiceImpl
                 return;
             }
 
-            // --- Second short transaction: record the answer and increase en_transit ---
+            // --- Second short transaction: claim the confirmation and increase en_transit ---
+            // The row was stored as EN_ATTENTE_CONFIRMATION before the SOAP call, so
+            // RetryConfirmerJob may have resent the same demandeId while this call was
+            // still running. Both answers are idempotent at the CNTS (R18), but only the
+            // caller that wins this atomic transition may add transit stock, otherwise
+            // two success paths would create phantom pouches.
             inTransaction(() -> {
-                pending.setStatut(StatutReservation.APPROVISIONNEMENT_COMMANDE.name());
-                pending.setReference(soapResp.getReference());
-                pending.setCentreSource(soapResp.getCentreSource());
-                pending.setEtaMinutes(soapResp.getDelaiMinutes());
-                reservationRepo.save(pending);
+                int claimed = reservationRepo.compareAndSetStatut(
+                        pending.getDemandeId(),
+                        pending.getStatut(),
+                        StatutReservation.APPROVISIONNEMENT_COMMANDE.name(),
+                        soapResp.getReference(),
+                        soapResp.getCentreSource(),
+                        soapResp.getDelaiMinutes());
+                if (claimed == 0) {
+                    log.info("Reservation {} was already confirmed by a concurrent retry; "
+                            + "skipping transit stock increment", pending.getDemandeId());
+                    return null;
+                }
 
                 List<StockNiveau> changed = new ArrayList<>();
                 stockRepo.findByKeyForUpdate(lieu.getId(),

@@ -12,6 +12,8 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.annotation.Transactional;
 import tn.iit.blood.donstock.soap.client.DelivrerCertificatDonResponse;
 import tn.iit.blood.donstock.soap.client.DemanderApprovisionnementResponse;
@@ -342,6 +344,11 @@ class DonStockGrpcServiceTest {
         when(lieuRepo.findById("lieu-clinique-sfax"))
                 .thenReturn(Optional.of(lieu("lieu-clinique-sfax", false)));
         when(reservationRepo.save(any(Reservation.class))).thenAnswer(i -> i.getArgument(0));
+        when(reservationRepo.compareAndSetStatut(
+                eq("d-central"), eq(ReservationStatuts.EN_ATTENTE_CONFIRMATION),
+                eq(StatutReservation.APPROVISIONNEMENT_COMMANDE.name()),
+                eq("REF-1"), eq("CRTS-SFAX"), eq(45)))
+                .thenReturn(1);
 
         DemanderApprovisionnementResponse soapResp = new DemanderApprovisionnementResponse();
         soapResp.setReference("REF-1");
@@ -567,6 +574,87 @@ class DonStockGrpcServiceTest {
         // ...but only the winner added one pouch per component to the stock.
         assertThat(crtsStock.getEnQualification()).isEqualTo(3);
         verify(stockRepo, times(3)).findByKeyForUpdate(eq("lieu-crts-sfax"), eq("O_NEG"), anyString());
+    }
+
+    @Test
+    void retryConfirmerJob_rowConfirmedByInitialCall_doesNotIncrementTransitTwice() {
+        Reservation pending = new Reservation();
+        pending.setDemandeId("d-race");
+        pending.setLieuId("lieu-clinique-sfax");
+        pending.setGroupeSanguin("A_POS");
+        pending.setComposant("CGR");
+        pending.setQuantite(3);
+        pending.setStatut(ReservationStatuts.EN_ATTENTE_CONFIRMATION);
+
+        when(reservationRepo.findByStatutIn(any())).thenReturn(List.of(pending));
+        when(lieuRepo.findById("lieu-clinique-sfax"))
+                .thenReturn(Optional.of(lieu("lieu-clinique-sfax", false)));
+
+        DemanderApprovisionnementResponse soapResp = new DemanderApprovisionnementResponse();
+        soapResp.setReference("REF-1");
+        soapResp.setCentreSource("CRTS-SFAX");
+        soapResp.setDelaiMinutes(45);
+        soapResp.setStatut("ACCORDE");
+        when(cntsClient.demanderApprovisionnement(
+                anyString(), anyString(), anyString(), anyString(),
+                anyInt(), anyString(), anyString())).thenReturn(soapResp);
+        // The initial caller already flipped the row while the retry SOAP call ran.
+        when(reservationRepo.compareAndSetStatut(
+                eq("d-race"), eq(ReservationStatuts.EN_ATTENTE_CONFIRMATION),
+                eq(StatutReservation.APPROVISIONNEMENT_COMMANDE.name()),
+                eq("REF-1"), eq("CRTS-SFAX"), eq(45)))
+                .thenReturn(0);
+
+        retryJob().run();
+
+        // Same idempotent CNTS answer, but no second en_transit increment.
+        verify(stockRepo, never()).findByKeyForUpdate(any(), any(), any());
+        verify(eventPublisher, never()).publishEvent(any());
+    }
+
+    @Test
+    void retryConfirmerJob_winsConfirmation_incrementsTransitOnce() {
+        Reservation pending = new Reservation();
+        pending.setDemandeId("d-retry");
+        pending.setLieuId("lieu-clinique-sfax");
+        pending.setGroupeSanguin("A_POS");
+        pending.setComposant("CGR");
+        pending.setQuantite(3);
+        pending.setStatut(ReservationStatuts.EN_ATTENTE_CONFIRMATION);
+
+        when(reservationRepo.findByStatutIn(any())).thenReturn(List.of(pending));
+        when(lieuRepo.findById("lieu-clinique-sfax"))
+                .thenReturn(Optional.of(lieu("lieu-clinique-sfax", false)));
+
+        DemanderApprovisionnementResponse soapResp = new DemanderApprovisionnementResponse();
+        soapResp.setReference("REF-2");
+        soapResp.setCentreSource("CNTS-TUNIS");
+        soapResp.setDelaiMinutes(90);
+        soapResp.setStatut("ACCORDE");
+        when(cntsClient.demanderApprovisionnement(
+                anyString(), anyString(), anyString(), anyString(),
+                anyInt(), anyString(), anyString())).thenReturn(soapResp);
+        when(reservationRepo.compareAndSetStatut(
+                eq("d-retry"), eq(ReservationStatuts.EN_ATTENTE_CONFIRMATION),
+                eq(StatutReservation.APPROVISIONNEMENT_COMMANDE.name()),
+                eq("REF-2"), eq("CNTS-TUNIS"), eq(90)))
+                .thenReturn(1);
+
+        StockNiveau stock = stock("lieu-clinique-sfax", "A_POS", "CGR", 0, 10);
+        when(stockRepo.findByKeyForUpdate("lieu-clinique-sfax", "A_POS", "CGR"))
+                .thenReturn(Optional.of(stock));
+
+        retryJob().run();
+
+        assertThat(stock.getEnTransit()).isEqualTo(3);
+        verify(eventPublisher).publishEvent(any());
+    }
+
+    private RetryConfirmerJob retryJob() {
+        PlatformTransactionManager txManager = mock(PlatformTransactionManager.class);
+        when(txManager.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
+        return new RetryConfirmerJob(reservationRepo, stockRepo, lieuRepo,
+                cntsClient, eventPublisher, txManager);
     }
 
     @Test

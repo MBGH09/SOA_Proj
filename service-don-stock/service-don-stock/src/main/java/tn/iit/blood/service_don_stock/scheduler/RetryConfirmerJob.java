@@ -106,13 +106,22 @@ public class RetryConfirmerJob {
                 continue;
             }
 
+            // Claim the row before touching stock: the initial caller may still be
+            // inside its first SOAP call, and both answers are idempotent at the CNTS
+            // (R18). Only the winner of this atomic transition adds en_transit.
             List<StockNiveau> changed = new ArrayList<>();
+            boolean[] claimed = {false};
             txTemplate.executeWithoutResult(status -> {
-                r.setStatut(StatutReservation.APPROVISIONNEMENT_COMMANDE.name());
-                r.setReference(soapResp.getReference());
-                r.setCentreSource(soapResp.getCentreSource());
-                r.setEtaMinutes(soapResp.getDelaiMinutes());
-                reservationRepo.save(r);
+                claimed[0] = reservationRepo.compareAndSetStatut(
+                        r.getDemandeId(),
+                        r.getStatut(),
+                        StatutReservation.APPROVISIONNEMENT_COMMANDE.name(),
+                        soapResp.getReference(),
+                        soapResp.getCentreSource(),
+                        soapResp.getDelaiMinutes()) == 1;
+                if (!claimed[0]) {
+                    return;
+                }
 
                 // Increase en_transit at the hospital place
                 stockRepo.findByKeyForUpdate(lieu.getId(), r.getGroupeSanguin(), r.getComposant())
@@ -122,6 +131,12 @@ public class RetryConfirmerJob {
                             changed.add(stock);
                         });
             });
+
+            if (!claimed[0]) {
+                log.info("RetryConfirmerJob: demande {} was already confirmed by the initial call, "
+                        + "skipping transit increment", r.getDemandeId());
+                continue;
+            }
 
             if (!changed.isEmpty()) {
                 eventPublisher.publishEvent(new StockChangeEvent(this, changed));
