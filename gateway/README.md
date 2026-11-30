@@ -15,7 +15,7 @@ JWT, applique les règles de rôle et limite le débit par adresse IP.
 
 | Outil | Version vérifiée | Usage |
 | --- | --- | --- |
-| JDK | 17 (`C:\Program Files\Java\jdk-17`) | Compilation et exécution |
+| JDK | 21(`C:\Program Files\Java\jdk-17`) | Compilation et exécution |
 | Maven | 3.9.x | `mvn clean verify`, `mvn spring-boot:run` |
 | Docker (optionnel) | client 29.8.2, Compose v5.5.1 | Construction de l'image et Compose |
 | `curl.exe` | Fourni avec Windows 10/11 | Appels API des exemples ci-dessous |
