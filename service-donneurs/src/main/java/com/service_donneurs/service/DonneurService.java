@@ -64,7 +64,10 @@ public class DonneurService {
         donneur.setGroupeSanguin(request.groupeSanguin());
         donneur.setVille(request.ville());
         donneur.setTelephone(request.telephone());
-        donneur.setPremierDon(request.premierDon());
+        // R2: an omitted premierDon defaults to true so the age-65 restriction
+        // is applied and the donor cannot bypass it by omitting the field.
+        donneur.setPremierDon(
+                request.premierDon() == null ? Boolean.TRUE : request.premierDon());
 
         return toResponse(
                 donneurRepository.save(donneur));

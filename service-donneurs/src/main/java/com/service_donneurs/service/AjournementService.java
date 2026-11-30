@@ -6,7 +6,9 @@ import com.service_donneurs.model.Ajournement;
 import com.service_donneurs.model.Donneur;
 import com.service_donneurs.repository.AjournementRepository;
 import com.service_donneurs.repository.DonneurRepository;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
@@ -41,7 +43,18 @@ public class AjournementService {
 
     public AjournementResponse create(AjournementRequest request) {
         Donneur donneur = donneurRepository.findById(request.donneurId())
-                .orElseThrow(() -> new RuntimeException("Donneur introuvable"));
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Donneur introuvable"));
+
+        // R4/S3-06: a reversed date range would make the deferral permanently
+        // inactive, so the active-deferral check would never fire for that donor.
+        if (request.dateFin() != null
+                && request.dateDebut() != null
+                && request.dateFin().isBefore(request.dateDebut())) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "La date de fin doit être postérieure ou égale à la date de début");
+        }
 
         Ajournement ajournement = new Ajournement();
         ajournement.setDonneur(donneur);

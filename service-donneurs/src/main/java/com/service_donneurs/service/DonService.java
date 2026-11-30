@@ -119,6 +119,25 @@ public class DonService {
                                                         HttpStatus.NOT_FOUND,
                                                         "Rendez-vous introuvable"));
 
+                        // S3-08: verify ownership — the appointment must belong to
+                        // this donor and this centre, otherwise a staff member could
+                        // link another donor's booking and corrupt it at repos step.
+                        if (!donneur.getId().equals(rendezVous.getDonneur().getId())) {
+                                throw new ResponseStatusException(
+                                                HttpStatus.CONFLICT,
+                                                "Le rendez-vous n'appartient pas à ce donneur");
+                        }
+                        if (!centre.getId().equals(rendezVous.getCentre().getId())) {
+                                throw new ResponseStatusException(
+                                                HttpStatus.CONFLICT,
+                                                "Le rendez-vous ne correspond pas à ce centre");
+                        }
+                        if (!"PLANIFIE".equals(rendezVous.getStatut())) {
+                                throw new ResponseStatusException(
+                                                HttpStatus.CONFLICT,
+                                                "Le rendez-vous n'est pas dans l'état PLANIFIE");
+                        }
+
                         don.setRendezVous(rendezVous);
                 }
 
@@ -246,6 +265,12 @@ public class DonService {
 
                 don.setEtape(
                                 EtapeDonType.TERMINE);
+
+                // R2: once the first donation is complete the donor is no longer a
+                // first-time donor, so the age-65 restriction no longer applies.
+                if (Boolean.TRUE.equals(don.getDonneur().getPremierDon())) {
+                        don.getDonneur().setPremierDon(false);
+                }
 
                 if (don.getRendezVous() != null) {
 

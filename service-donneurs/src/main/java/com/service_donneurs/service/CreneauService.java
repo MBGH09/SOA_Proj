@@ -1,12 +1,15 @@
 package com.service_donneurs.service;
 
+import com.service_donneurs.config.BloodRulesProperties;
 import com.service_donneurs.dto.CreneauRequest;
 import com.service_donneurs.dto.CreneauResponse;
 import com.service_donneurs.model.Centre;
 import com.service_donneurs.model.Creneau;
 import com.service_donneurs.repository.CentreRepository;
 import com.service_donneurs.repository.CreneauRepository;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
@@ -15,12 +18,15 @@ public class CreneauService {
 
     private final CreneauRepository creneauRepository;
     private final CentreRepository centreRepository;
+    private final BloodRulesProperties rules;
 
     public CreneauService(
             CreneauRepository creneauRepository,
-            CentreRepository centreRepository) {
+            CentreRepository centreRepository,
+            BloodRulesProperties rules) {
         this.creneauRepository = creneauRepository;
         this.centreRepository = centreRepository;
+        this.rules = rules;
     }
 
     public List<CreneauResponse> getAll() {
@@ -37,13 +43,19 @@ public class CreneauService {
 
     public CreneauResponse create(CreneauRequest request) {
         Centre centre = centreRepository.findById(request.centreId())
-                .orElseThrow(() -> new RuntimeException("Centre introuvable"));
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Centre introuvable"));
 
         Creneau creneau = new Creneau();
         creneau.setCentre(centre);
         creneau.setDebut(request.debut());
         creneau.setFin(request.fin());
-        creneau.setCapacite(request.capacite());
+        // S3-06: apply the configured default when the caller omits the capacity
+        // so the column (NOT NULL) is never set to null.
+        creneau.setCapacite(
+                request.capacite() != null
+                        ? request.capacite()
+                        : rules.getCreneauCapaciteDefaut());
 
         return toResponse(creneauRepository.save(creneau));
     }
