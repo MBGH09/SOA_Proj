@@ -3,6 +3,7 @@ WORKDIR /workspace
 
 COPY service-donneurs/pom.xml service-donneurs/pom.xml
 COPY service-donneurs/src service-donneurs/src
+COPY contracts/proto contracts/proto
 
 WORKDIR /workspace/service-donneurs
 RUN mvn -B -DskipTests package

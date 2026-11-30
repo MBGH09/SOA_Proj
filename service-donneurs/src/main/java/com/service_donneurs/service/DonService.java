@@ -2,12 +2,18 @@ package com.service_donneurs.service;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeParseException;
+import java.util.List;
+import java.util.Optional;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.service_donneurs.client.DonStockGrpcClient;
 import com.service_donneurs.config.BloodRulesProperties;
 import com.service_donneurs.dto.DonStartRequest;
 import com.service_donneurs.dto.EligibilityResponse;
@@ -29,13 +35,17 @@ import com.service_donneurs.repository.DonRepository;
 import com.service_donneurs.repository.DonneurRepository;
 import com.service_donneurs.repository.EtapeDonRepository;
 import com.service_donneurs.repository.RendezVousRepository;
+import tn.iit.blood.donstock.v1.DelivrerCertificatResponse;
+import tn.iit.blood.donstock.v1.EnregistrerPrelevementResponse;
 
 @Service
 @Transactional
 public class DonService {
 
+        private static final Logger log = LoggerFactory.getLogger(DonService.class);
      
         private final BloodRulesProperties rules;
+        private final DonStockGrpcClient donStockGrpcClient;
         private final DonRepository donRepository;
         private final EtapeDonRepository etapeDonRepository;
 
@@ -54,8 +64,10 @@ public class DonService {
                         RendezVousRepository rendezVousRepository,
                         EligibilityService eligibilityService,
                         AjournementRepository ajournementRepository,
-                        BloodRulesProperties rules) {
+                        BloodRulesProperties rules,
+                        DonStockGrpcClient donStockGrpcClient) {
 
+                this.donStockGrpcClient = donStockGrpcClient;
                 this.donRepository = donRepository;
                 this.etapeDonRepository = etapeDonRepository;
                 this.donneurRepository = donneurRepository;
@@ -194,25 +206,26 @@ public class DonService {
                     "Etape invalide");
         }
 
-    if (!request.volume()
-        .equals(rules.getVolumePrelevementMl())) {
-
-    throw new ResponseStatusException(
-            HttpStatus.CONFLICT,
-            "Le volume doit etre "
-                    + rules.getVolumePrelevementMl()
-                    + " ml");
-}
+        if (request.volume() == null
+                || !request.volume().equals(rules.getVolumePrelevementMl())) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Le volume doit etre " + rules.getVolumePrelevementMl() + " ml");
+        }
 
         don.setEtape(
                 EtapeDonType.PRELEVEMENT);
 
+        LocalDateTime datePrelevement = LocalDateTime.now();
         saveStep(
                 don,
                 EtapeDonType.PRELEVEMENT,
                 "Volume=" + request.volume()
-                        + ",Duree=" + request.dureeMinutes());
+                        + ",Duree=" + request.dureeMinutes(),
+                datePrelevement);
 
+        donRepository.save(don);
+        synchroniserPrelevement(don, datePrelevement.toLocalDate(), request.volume());
         return donRepository.save(don);
     }
 
@@ -256,22 +269,134 @@ public class DonService {
                                         don.getRendezVous());
                 }
 
+                don = donRepository.save(don);
+                emettreCertificat(don);
                 return donRepository.save(don);
         }
 
-        private void saveStep(
+        public void retryPrelevementSynchronization(Long donId) {
+                Don don = getDon(donId);
+                if (don.getStatutSynchro() != StatutSynchro.A_SYNCHRONISER
+                        || (don.getEtape() != EtapeDonType.PRELEVEMENT
+                                && don.getEtape() != EtapeDonType.TERMINE)) {
+                        return;
+                }
+
+                EtapeDon prelevement = getPrelevementStep(donId);
+                synchroniserPrelevement(
+                        don,
+                        prelevement.getDateHeure().toLocalDate(),
+                        rules.getVolumePrelevementMl());
+                donRepository.save(don);
+        }
+
+        public void retryCertificat(Long donId) {
+                Don don = getDon(donId);
+                if (don.getEtape() != EtapeDonType.TERMINE
+                        || don.getStatutSynchro() != StatutSynchro.SYNCHRONISE
+                        || don.getCertificatStatut() != CertificatStatut.A_EMETTRE) {
+                        return;
+                }
+
+                emettreCertificat(don);
+                donRepository.save(don);
+        }
+
+        private void synchroniserPrelevement(
+                Don don,
+                LocalDate datePrelevement,
+                int volumeMl) {
+
+                if (don.getStatutSynchro() == StatutSynchro.SYNCHRONISE) {
+                        return;
+                }
+
+                Optional<EnregistrerPrelevementResponse> response =
+                        donStockGrpcClient.enregistrerPrelevement(don, datePrelevement, volumeMl);
+                if (response.isEmpty()) {
+                        don.setStatutSynchro(StatutSynchro.A_SYNCHRONISER);
+                        return;
+                }
+
+                String numeroDonNational = response.get().getNumeroDonNational();
+                if (numeroDonNational.isBlank()) {
+                        throw new IllegalStateException(
+                                "Don & Stock returned an empty national donation number");
+                }
+
+                don.setNumeroDonNational(numeroDonNational);
+                don.setStatutSynchro(StatutSynchro.SYNCHRONISE);
+        }
+
+        private void emettreCertificat(Don don) {
+                if (don.getEtape() != EtapeDonType.TERMINE
+                        || don.getStatutSynchro() != StatutSynchro.SYNCHRONISE
+                        || don.getCertificatStatut() == CertificatStatut.EMIS) {
+                        return;
+                }
+
+                EtapeDon prelevement = getPrelevementStep(don.getId());
+                Optional<DelivrerCertificatResponse> response =
+                        donStockGrpcClient.delivrerCertificat(
+                                don,
+                                prelevement.getDateHeure().toLocalDate());
+                if (response.isEmpty()) {
+                        don.setCertificatStatut(CertificatStatut.A_EMETTRE);
+                        return;
+                }
+
+                DelivrerCertificatResponse certificat = response.get();
+                if (!"VALIDE".equalsIgnoreCase(certificat.getStatut())
+                        || certificat.getNumeroCertificat().isBlank()) {
+                        throw new IllegalStateException(
+                                "Don & Stock returned an invalid donation certificate");
+                }
+
+                LocalDate dateEmission;
+                try {
+                        dateEmission = LocalDate.parse(certificat.getDateEmission());
+                } catch (DateTimeParseException exception) {
+                        throw new IllegalStateException(
+                                "Don & Stock returned an invalid certificate issue date",
+                                exception);
+                }
+
+                don.setNumeroCertificat(certificat.getNumeroCertificat());
+                don.setDateCertificat(dateEmission);
+                don.setCertificatStatut(CertificatStatut.EMIS);
+        }
+
+        private EtapeDon getPrelevementStep(Long donId) {
+                return etapeDonRepository
+                        .findFirstByDon_IdAndEtapeOrderByDateHeureDesc(
+                                donId,
+                                EtapeDonType.PRELEVEMENT)
+                        .orElseThrow(() -> new IllegalStateException(
+                                "Prelevement step not found for completed donation " + donId));
+        }
+
+        private EtapeDon saveStep(
                         Don don,
                         EtapeDonType etape,
                         String donnees) {
+
+                return saveStep(don, etape, donnees, LocalDateTime.now());
+        }
+
+        private EtapeDon saveStep(
+                        Don don,
+                        EtapeDonType etape,
+                        String donnees,
+                        LocalDateTime dateHeure) {
 
                 EtapeDon historique = new EtapeDon();
 
                 historique.setDon(don);
                 historique.setEtape(etape);
-                historique.setDateHeure(LocalDateTime.now());
+                historique.setDateHeure(dateHeure);
                 historique.setDonnees(donnees);
 
-                etapeDonRepository.save(historique);
+                return etapeDonRepository.save(historique);
         }
 
         private boolean hasActiveDeferral(

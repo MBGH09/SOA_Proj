@@ -29,6 +29,12 @@ blood:
   retry-jobs-interval-sec: ${RETRY_JOBS_INTERVAL_SEC:60}
   grpc-deadline-ms: ${GRPC_DEADLINE_MS:2000}
   don-stock-grpc-target: ${DON_STOCK_GRPC_TARGET:static://service-don-stock:9090}
+  don-stock-centre-ids:
+    "CNTS Tunis": lieu-cnts-tunis
+    "CRTS Sfax": lieu-crts-sfax
+    "CHU Habib Bourguiba": lieu-chu-hbs
+    "CHU Hedi Chaker": lieu-chu-hk
+    "Collecte Mobile": lieu-mobile-crts-sfax
 
 management:
   endpoints:

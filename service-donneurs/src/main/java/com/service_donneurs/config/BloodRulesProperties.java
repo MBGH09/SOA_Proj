@@ -2,6 +2,9 @@ package com.service_donneurs.config;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
+import java.util.HashMap;
+import java.util.Map;
+
 @ConfigurationProperties(prefix = "blood")
 public class BloodRulesProperties {
 
@@ -15,6 +18,7 @@ public class BloodRulesProperties {
     private int retryJobsIntervalSec = 60;
     private int grpcDeadlineMs = 2000;
     private String donStockGrpcTarget = "static://service-don-stock:9090";
+    private Map<String, String> donStockCentreIds = new HashMap<>();
 
     public int getAgeMin() {
         return ageMin;
@@ -94,5 +98,13 @@ public class BloodRulesProperties {
 
     public void setDonStockGrpcTarget(String donStockGrpcTarget) {
         this.donStockGrpcTarget = donStockGrpcTarget;
+    }
+
+    public Map<String, String> getDonStockCentreIds() {
+        return donStockCentreIds;
+    }
+
+    public void setDonStockCentreIds(Map<String, String> donStockCentreIds) {
+        this.donStockCentreIds = donStockCentreIds;
     }
 }

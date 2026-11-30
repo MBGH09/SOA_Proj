@@ -360,12 +360,12 @@ paths:
         "200":
           description: Liste des étapes
 
-  /api/dons/{id}/synchroniser:
+  /api/v1/dons/{id}/certificat:
 
-    post:
-      tags: [Dons]
-      summary: Synchronisation nationale CNTS
-      operationId: synchroniserDon
+    get:
+      tags: [Certificats]
+      summary: Lire ou télécharger le certificat du don
+      operationId: getCertificat
 
       parameters:
         - name: id
@@ -377,43 +377,45 @@ paths:
 
       responses:
         "200":
-          description: Synchronisation effectuée
+          description: Certificat JSON ou PDF selon l'en-tête Accept
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CertificatResponse"
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        "403":
+          description: Accès au certificat interdit
+        "404":
+          description: Don introuvable
+        "409":
+          description: Don non terminé ou certificat PDF encore en préparation
 
-  /api/certificats/{donId}:
-
-    post:
-      tags: [Certificats]
-      summary: Générer un certificat de don
-      operationId: genererCertificat
-
-      parameters:
-        - name: donId
-          in: path
-          required: true
-          schema:
-            type: integer
-            format: int64
-
-      responses:
-        "200":
-          description: Certificat généré
+  /api/v1/certificats/{numero}:
 
     get:
       tags: [Certificats]
-      summary: Télécharger un certificat
-      operationId: getCertificat
+      summary: Vérifier publiquement un certificat
+      operationId: verifierCertificat
 
       parameters:
-        - name: donId
+        - name: numero
           in: path
           required: true
           schema:
-            type: integer
-            format: int64
+            type: string
 
       responses:
         "200":
-          description: Fichier PDF
+          description: Résultat public limité à la validité, la date et au centre
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CertificatVerificationResponse"
+        "404":
+          description: Certificat introuvable
 
 components:
 
@@ -543,3 +545,55 @@ components:
           type: integer
         rendezVousId:
           type: integer
+
+    CertificatResponse:
+      type: object
+      required:
+        - donId
+        - donneurNom
+        - cinMasque
+        - dateDon
+        - centreId
+        - centre
+        - volumeMl
+        - autorite
+        - statut
+      properties:
+        donId:
+          type: integer
+          format: int64
+        numeroCertificat:
+          type: [string, "null"]
+        numeroDonNational:
+          type: [string, "null"]
+        donneurNom:
+          type: string
+        cinMasque:
+          type: string
+        dateDon:
+          type: string
+          format: date
+        centreId:
+          type: integer
+          format: int64
+        centre:
+          type: string
+        volumeMl:
+          type: integer
+        autorite:
+          type: string
+        statut:
+          type: string
+          enum: [EN_PREPARATION, EMIS]
+
+    CertificatVerificationResponse:
+      type: object
+      required: [valide, date, centre]
+      properties:
+        valide:
+          type: boolean
+        date:
+          type: string
+          format: date
+        centre:
+          type: string
