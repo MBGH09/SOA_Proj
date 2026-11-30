@@ -16,6 +16,7 @@ import tn.iit.blood.service_don_stock.event.StockChangeEvent;
 import tn.iit.blood.service_don_stock.model.*;
 import tn.iit.blood.service_don_stock.repository.*;
 import tn.iit.blood.service_don_stock.service.CentreResolver;
+import tn.iit.blood.service_don_stock.service.StockDestinationUnavailableException;
 import tn.iit.blood.service_don_stock.soap.*;
 
 import java.time.Instant;
@@ -435,7 +436,19 @@ public class DonStockGrpcService extends DonStockServiceGrpc.DonStockServiceImpl
         }
 
         // A mobile collection feeds the CRTS of its region, both at CNTS and in stock_niveau.
-        String stockCentreId = centreResolver.resolveStockCentreId(p.getCentreId());
+        // Without a regional CRTS there is no stock destination, so the donation must stay
+        // A_DECLARER instead of being declared against the (stockless) mobile site.
+        String stockCentreId;
+        try {
+            stockCentreId = centreResolver.resolveStockCentreId(p.getCentreId());
+        } catch (StockDestinationUnavailableException e) {
+            log.warn("Cannot declare don {}, keeping it A_DECLARER: {}", p.getDonId(), e.getMessage());
+            responseObserver.onError(Status.UNAVAILABLE
+                    .withDescription("No stock destination configured for the collecting centre; "
+                            + "donation kept pending")
+                    .asRuntimeException());
+            return;
+        }
 
         tn.iit.blood.donstock.soap.client.EnregistrerPrelevementResponse soapResp;
         try {
@@ -541,7 +554,17 @@ public class DonStockGrpcService extends DonStockServiceGrpc.DonStockServiceImpl
                 return;
             }
 
-            String stockCentreId = centreResolver.resolveStockCentreId(p.getCentreId());
+            String stockCentreId;
+            try {
+                stockCentreId = centreResolver.resolveStockCentreId(p.getCentreId());
+            } catch (StockDestinationUnavailableException e) {
+                // A certificate does not move stock; keep it issuable for a donation that
+                // was declared before the stock destination was known by reporting the
+                // collecting centre to CNTS (the previous fallback).
+                log.warn("No stock destination for certificate of don {}; using collecting centre {}: {}",
+                        p.getDonId(), p.getCentreId(), e.getMessage());
+                stockCentreId = p.getCentreId();
+            }
 
             tn.iit.blood.donstock.soap.client.DelivrerCertificatDonResponse soapResp;
             try {

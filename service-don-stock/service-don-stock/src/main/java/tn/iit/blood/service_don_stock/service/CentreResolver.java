@@ -13,6 +13,8 @@ import java.util.Optional;
  *
  * A mobile collection has no stock of its own: S4-03/S4-07 require it to feed
  * the CRTS of its region.  Permanent places keep using their own stock rows.
+ * When no regional CRTS exists the resolution is empty: callers must keep the
+ * collection pending rather than declare it against a site with no stock rows.
  */
 @Component
 public class CentreResolver {
@@ -29,34 +31,44 @@ public class CentreResolver {
     }
 
     /**
-     * @return the CRTS of the same region for a mobile collection, otherwise
-     *         the centre itself.  Falls back to the collecting centre when no
-     *         regional CRTS is seeded, so a collection is never silently lost.
+     * @return the place whose stock_niveau rows receive the collection: the
+     *         centre itself for a permanent place, the CRTS of its region for a
+     *         mobile collection. Empty when there is no valid stock destination,
+     *         so callers can keep the collection pending instead of dropping it.
      */
-    public Lieu resolveStockCentre(String centreId) {
+    public Optional<Lieu> resolveStockCentre(String centreId) {
         if (centreId == null || centreId.isBlank()) {
-            return null;
+            return Optional.empty();
         }
         Optional<Lieu> centre = lieuRepo.findById(centreId);
         if (centre.isEmpty()) {
-            log.warn("Collecting centre {} not found; using it as stock centre", centreId);
-            return null;
+            log.warn("Collecting centre {} not found; no stock destination", centreId);
+            return Optional.empty();
         }
         Lieu lieu = centre.get();
         if (!TYPE_COLLECTE_MOBILE.equals(lieu.getType())) {
-            return lieu;
+            return Optional.of(lieu);
         }
-        return lieuRepo.findByTypeAndRegion(TYPE_CRTS, lieu.getRegion())
-                .orElseGet(() -> {
-                    log.warn("No CRTS seeded for region {} (mobile centre {}); using the mobile centre",
-                            lieu.getRegion(), centreId);
-                    return lieu;
-                });
+        Optional<Lieu> crts = lieuRepo.findByTypeAndRegion(TYPE_CRTS, lieu.getRegion());
+        if (crts.isEmpty()) {
+            // A mobile site has no stock rows of its own: using it would declare the
+            // donation to CNTS and then silently move no pouch.
+            log.warn("No CRTS seeded for region {} (mobile centre {}); "
+                    + "not using the mobile site as stock destination",
+                    lieu.getRegion(), centreId);
+        }
+        return crts;
     }
 
-    /** Effective centre id sent to CNTS for a collection. */
+    /**
+     * Effective centre id sent to CNTS for a collection.
+     *
+     * @throws StockDestinationUnavailableException when the collection has no
+     *         valid stock destination, so the caller keeps it pending
+     */
     public String resolveStockCentreId(String centreId) {
-        Lieu resolved = resolveStockCentre(centreId);
-        return resolved != null ? resolved.getId() : centreId;
+        return resolveStockCentre(centreId)
+                .map(Lieu::getId)
+                .orElseThrow(() -> new StockDestinationUnavailableException(centreId));
     }
 }
