@@ -12,6 +12,7 @@ import com.service_demandes.exception.RessourceIntrouvableException;
 import com.service_demandes.exception.ServiceIndisponibleException;
 import com.service_demandes.repository.CompensationRepository;
 import com.service_demandes.repository.DemandeRepository;
+import jakarta.persistence.EntityManager;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -41,13 +42,16 @@ public class CompensationService {
     private final CompensationRepository compensationRepository;
     private final DemandeRepository demandeRepository;
     private final DonneursClient donneursClient;
+    private final EntityManager entityManager;
 
     public CompensationService(CompensationRepository compensationRepository,
                                DemandeRepository demandeRepository,
-                               DonneursClient donneursClient) {
+                               DonneursClient donneursClient,
+                               EntityManager entityManager) {
         this.compensationRepository = compensationRepository;
         this.demandeRepository      = demandeRepository;
         this.donneursClient         = donneursClient;
+        this.entityManager          = entityManager;
     }
 
     // -------------------------------------------------------------------------
@@ -111,7 +115,12 @@ public class CompensationService {
                 .numeroCertificat(numeroCertificat)
                 .build();
         try {
-            return compensationRepository.save(compensation);
+            Compensation sauvegardee = compensationRepository.save(compensation);
+            // Forcer le flush maintenant pour que la contrainte UNIQUE soit vérifiée ici
+            // et non lors du commit, où l'exception serait ignorée par Spring et remontrait
+            // comme une 500 au lieu d'un 409 (R26).
+            entityManager.flush();
+            return sauvegardee;
         } catch (DataIntegrityViolationException erreurDoublonConcurrent) {
             // Deux requêtes simultanées ont passé la vérification d'unicité :
             // la contrainte UNIQUE de la base de données attrape la seconde.

@@ -61,8 +61,15 @@ public class StockBridgeService implements StockBridge {
     /** Cache : clé = "lieuId|groupeSanguin|composant", valeur = dernier message reçu. */
     private final Map<String, NiveauStockMessage> cache = new ConcurrentHashMap<>();
 
-    /** Clients SSE actuellement connectés. */
-    private final List<SseEmitter> emitters = new ArrayList<>();
+    /**
+     * Entrée dans le registre SSE : couple (emitter, filtre lieuId optionnel).
+     * Conserver le filtre ici permet de l'appliquer lors des diffusions live
+     * et pas seulement lors de l'envoi du snapshot initial (#3).
+     */
+    private record AbonneSse(SseEmitter emitter, String lieuId) {}
+
+    /** Clients SSE actuellement connectés avec leur filtre. */
+    private final List<AbonneSse> abonnes = new ArrayList<>();
 
     private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "stock-bridge-scheduler");
@@ -93,9 +100,9 @@ public class StockBridgeService implements StockBridge {
     void arreter() {
         streamOuvert.set(false);
         scheduler.shutdownNow();
-        synchronized (emitters) {
-            emitters.forEach(SseEmitter::complete);
-            emitters.clear();
+        synchronized (abonnes) {
+            abonnes.forEach(a -> a.emitter().complete());
+            abonnes.clear();
         }
     }
 
@@ -144,26 +151,32 @@ public class StockBridgeService implements StockBridge {
      */
     public SseEmitter souscrire(String lieuId) {
         SseEmitter emitter = new SseEmitter(SSE_TIMEOUT_MS);
+        AbonneSse abonne = new AbonneSse(emitter, lieuId);
 
-        synchronized (emitters) {
-            emitters.add(emitter);
-        }
+        // Fix #2 : enregistrer l'abonné ET envoyer le snapshot sous le même verrou.
+        // Sans ce verrou, une mise à jour live peut arriver entre l'ajout dans abonnes
+        // et l'envoi du snapshot, et le client reçoit l'update avant les données
+        // initiales, laissant des lignes obsolètes sur le dashboard.
+        synchronized (abonnes) {
+            abonnes.add(abonne);
 
-        emitter.onCompletion(() -> retirer(emitter));
-        emitter.onTimeout(() -> retirer(emitter));
-        emitter.onError(e -> retirer(emitter));
-
-        // Snapshot initial du cache
-        List<NiveauStockMessage> snapshot = obtenirCache(lieuId);
-        try {
-            for (NiveauStockMessage msg : snapshot) {
-                emitter.send(SseEmitter.event()
-                        .name("niveau")
-                        .data(niveauStockVersMap(msg)));
+            // Snapshot initial du cache (filtré) envoyé sous le verrou
+            List<NiveauStockMessage> snapshot = obtenirCache(lieuId);
+            try {
+                for (NiveauStockMessage msg : snapshot) {
+                    emitter.send(SseEmitter.event()
+                            .name("niveau")
+                            .data(niveauStockVersMap(msg)));
+                }
+            } catch (IOException e) {
+                abonnes.remove(abonne);
+                return emitter;
             }
-        } catch (IOException e) {
-            retirer(emitter);
         }
+
+        emitter.onCompletion(() -> retirerAbonne(abonne));
+        emitter.onTimeout(() -> retirerAbonne(abonne));
+        emitter.onError(e -> retirerAbonne(abonne));
 
         return emitter;
     }
@@ -214,18 +227,25 @@ public class StockBridgeService implements StockBridge {
     }
 
     private void diffuserAuxClients(NiveauStockMessage msg) {
-        List<SseEmitter> morts = new ArrayList<>();
-        synchronized (emitters) {
-            for (SseEmitter emitter : emitters) {
+        List<AbonneSse> morts = new ArrayList<>();
+        // Fix #3 : appliquer le filtre lieuId de chaque abonné lors des diffusions live.
+        // Sans ce filtre, un client souscrit avec ?lieuId=X recevait aussi les messages
+        // des autres lieux après le snapshot initial.
+        synchronized (abonnes) {
+            for (AbonneSse abonne : abonnes) {
+                if (abonne.lieuId() != null && !abonne.lieuId().isBlank()
+                        && !abonne.lieuId().equals(msg.getLieuId())) {
+                    continue; // ce message ne concerne pas ce client
+                }
                 try {
-                    emitter.send(SseEmitter.event()
+                    abonne.emitter().send(SseEmitter.event()
                             .name("niveau")
                             .data(niveauStockVersMap(msg)));
                 } catch (IOException e) {
-                    morts.add(emitter);
+                    morts.add(abonne);
                 }
             }
-            emitters.removeAll(morts);
+            abonnes.removeAll(morts);
         }
         if (!morts.isEmpty()) {
             log.debug("{} client(s) SSE déconnecté(s) retiré(s)", morts.size());
@@ -233,23 +253,22 @@ public class StockBridgeService implements StockBridge {
     }
 
     private void envoyerKeepalive() {
-        List<SseEmitter> morts = new ArrayList<>();
-        synchronized (emitters) {
-            for (SseEmitter emitter : emitters) {
+        List<AbonneSse> morts = new ArrayList<>();
+        synchronized (abonnes) {
+            for (AbonneSse abonne : abonnes) {
                 try {
-                    // Un commentaire SSE (ligne commençant par ":") maintient la connexion
-                    emitter.send(SseEmitter.event().comment("keepalive"));
+                    abonne.emitter().send(SseEmitter.event().comment("keepalive"));
                 } catch (IOException e) {
-                    morts.add(emitter);
+                    morts.add(abonne);
                 }
             }
-            emitters.removeAll(morts);
+            abonnes.removeAll(morts);
         }
     }
 
-    private void retirer(SseEmitter emitter) {
-        synchronized (emitters) {
-            emitters.remove(emitter);
+    private void retirerAbonne(AbonneSse abonne) {
+        synchronized (abonnes) {
+            abonnes.remove(abonne);
         }
     }
 
