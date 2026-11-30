@@ -1,6 +1,8 @@
 package com.service_demandes.repository;
 
+import com.service_demandes.entity.Composant;
 import com.service_demandes.entity.Demande;
+import com.service_demandes.entity.GroupeSanguin;
 import com.service_demandes.entity.StatutDemande;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -22,4 +24,7 @@ public interface DemandeRepository extends JpaRepository<Demande, UUID>, JpaSpec
 
     /** Toutes les demandes dans un statut donné (utilisé par le job de réconciliation). */
     List<Demande> findByStatutIn(List<StatutDemande> statuts);
+
+    /** Vérifie si des demandes existent pour un groupe sanguin, composant et statut donnés. */
+    boolean existsByGroupeSanguinAndComposantAndStatut(GroupeSanguin groupeSanguin, Composant composant, StatutDemande statut);
 }

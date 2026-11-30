@@ -3,6 +3,12 @@ package com.service_demandes.client;
 import com.service_demandes.config.DemandesRulesProperties;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import org.slf4j.Logger;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClient;
+
+import java.net.http.HttpClient;
+import java.time.Duration;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.web.client.RestClientCustomizer;
 import org.springframework.http.HttpStatus;
@@ -37,6 +43,11 @@ public class DonneursClient {
                     req.getHeaders().set("Accept", "application/json");
                     return exec.execute(req, body);
                 })
+                .requestFactory(new JdkClientHttpRequestFactory(
+                        HttpClient.newBuilder()
+                                .connectTimeout(Duration.ofMillis(timeoutMs))
+                                .build()
+                ))
                 .build();
     }
 

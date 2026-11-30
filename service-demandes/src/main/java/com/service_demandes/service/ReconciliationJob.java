@@ -80,16 +80,19 @@ public class ReconciliationJob {
         log.info("Réconciliation : {} demande(s) à traiter", aReconcilier.size());
 
         for (Demande demande : aReconcilier) {
-            // Ignorer les demandes dont la réservation gRPC est actuellement en vol
-            if (demandeService.getReservationsEnCours().contains(demande.getId())) {
+            if (!demandeService.commencerReservation(demande.getId())) {
                 log.debug("Demande {} en cours de réservation — ignorée", demande.getId());
                 continue;
             }
             try {
-                traiterUne(demande);
+                if (demandeService.estReconciliable(demande.getId())) {
+                    traiterUne(demande);
+                }
             } catch (Exception e) {
                 // On ne laisse pas une erreur sur une demande bloquer les suivantes
                 log.warn("Erreur lors de la réconciliation de la demande {} : {}", demande.getId(), e.getMessage());
+            } finally {
+                demandeService.terminerReservation(demande.getId());
             }
         }
     }
@@ -99,6 +102,12 @@ public class ReconciliationJob {
     // -------------------------------------------------------------------------
 
     private void traiterUne(Demande demande) {
+        // Ne pas traiter les demandes déjà terminées (annulées ou satisfaites)
+        if (demande.getStatut() == StatutDemande.ANNULEE || demande.getStatut() == StatutDemande.SATISFAITE) {
+            log.debug("Demande {} déjà terminée ({}), réconciliation ignorée", demande.getId(), demande.getStatut());
+            return;
+        }
+
         Optional<ConsultationResultat> optResultat;
         try {
             optResultat = donStock.consulterReservation(demande.getId());
@@ -198,8 +207,9 @@ public class ReconciliationJob {
                 demandes.save(d);
                 log.info("Demande {} passée en SATISFAITE par le job de réconciliation", d.getId());
 
-                // Fermer les appels publics ouverts pour ce groupe + composant si le stock est revenu
-                appelDonService.fermerTousLesAppelsOuvertsPour(d.getGroupeSanguin(), d.getComposant());
+                // Fermer les appels publics ouverts pour ce groupe + composant UNIQUEMENT
+                // si le stock est revenu au-dessus du seuil (évite de fermer prématurément)
+                appelDonService.fermerAppelsSiStockRecupere(d.getGroupeSanguin(), d.getComposant());
             });
             return null;
         });

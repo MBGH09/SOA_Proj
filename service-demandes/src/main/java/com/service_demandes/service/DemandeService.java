@@ -81,14 +81,29 @@ public class DemandeService {
         validerIntervalleCompensation(corps.compensationDemandee());
 
         Demande demandeEnAttente = persisterEnAttente(corps);
-
-        ReservationResultat resultatReservation = tenterReservationGrpc(demandeEnAttente);
-        if (resultatReservation == null) {
-            return demandeEnAttente; // Don & Stock injoignable, le job reprend plus tard
+        UUID demandeId = demandeEnAttente.getId();
+        if (!commencerReservation(demandeId)) {
+            throw new IllegalStateException("Réservation déjà en cours pour la demande " + demandeId);
         }
+        try {
+            Demande demandeCourante = transactionTemplate.execute(ignoree ->
+                    demandeRepository.findByIdVerrouillee(demandeId)
+                            .orElseThrow(() -> new IllegalStateException(
+                                    "Demande introuvable après création : " + demandeId)));
+            if (demandeCourante.getStatut() != StatutDemande.EN_ATTENTE) {
+                return demandeCourante;
+            }
 
-        return transactionTemplate.execute(
-                ignoree -> appliquerResultatReservation(demandeEnAttente.getId(), resultatReservation));
+            ReservationResultat resultatReservation = tenterReservationGrpc(demandeCourante);
+            if (resultatReservation == null) {
+                return demandeCourante; // Don & Stock injoignable, le job reprend plus tard
+            }
+
+            return transactionTemplate.execute(
+                    ignoree -> appliquerResultatReservation(demandeId, resultatReservation));
+        } finally {
+            terminerReservation(demandeId);
+        }
     }
 
     private Demande persisterEnAttente(CreateDemandeRequest corps) {
@@ -111,15 +126,12 @@ public class DemandeService {
      * Appelle Don & Stock hors transaction. Retourne null si le service est injoignable.
      */
     private ReservationResultat tenterReservationGrpc(Demande demandeEnAttente) {
-        reservationsEnCours.add(demandeEnAttente.getId());
         try {
             return donStockClient.verifierEtReserver(construireCommandeReservation(demandeEnAttente));
         } catch (DonStockIndisponibleException erreurReseau) {
             log.warn("Don & Stock injoignable pour la demande {} — laissée EN_ATTENTE : {}",
                     demandeEnAttente.getId(), erreurReseau.getMessage());
             return null;
-        } finally {
-            reservationsEnCours.remove(demandeEnAttente.getId());
         }
     }
 
@@ -147,8 +159,11 @@ public class DemandeService {
                         "Demande introuvable pendant l'application du résultat : " + demandeId));
 
         if (demande.getStatut() == StatutDemande.ANNULEE) {
-            libererReservationSiNecessaire(demandeId, resultat);
-            log.info("Demande {} annulée pendant la réservation — résultat ignoré", demandeId);
+            if (resultat.statut() == StatutReservation.RESERVEE_STOCK_LOCAL) {
+                throw new IllegalStateException(
+                        "Une demande annulée ne peut pas conserver la réservation locale " + demandeId);
+            }
+            log.info("Demande {} annulée — résultat de réservation ignoré", demandeId);
             return demande;
         }
 
@@ -159,18 +174,6 @@ public class DemandeService {
 
         mettreAJourStatutDepuisResultat(demande, resultat);
         return demandeRepository.save(demande);
-    }
-
-    private void libererReservationSiNecessaire(UUID demandeId, ReservationResultat resultat) {
-        if (resultat.statut() != StatutReservation.RESERVEE_STOCK_LOCAL) {
-            return;
-        }
-        try {
-            donStockClient.libererReservation(demandeId, resultat.reference());
-        } catch (RuntimeException erreurLiberation) {
-            log.warn("Libération impossible pour la réservation {} de la demande {} : {}",
-                    resultat.reference(), demandeId, erreurLiberation.getMessage());
-        }
     }
 
     /**
@@ -304,8 +307,18 @@ public class DemandeService {
         }
     }
 
-    /** Exposé au {@link ReconciliationJob} pour éviter de rejouer une demande en vol. */
-    Set<UUID> getReservationsEnCours() {
-        return reservationsEnCours;
+    boolean commencerReservation(UUID demandeId) {
+        return reservationsEnCours.add(demandeId);
+    }
+
+    void terminerReservation(UUID demandeId) {
+        reservationsEnCours.remove(demandeId);
+    }
+
+    boolean estReconciliable(UUID demandeId) {
+        return transactionTemplate.execute(ignoree -> demandeRepository.findByIdVerrouillee(demandeId)
+                .map(d -> d.getStatut() == StatutDemande.EN_ATTENTE
+                        || d.getStatut() == StatutDemande.APPROVISIONNEMENT_EN_COURS)
+                .orElse(false));
     }
 }

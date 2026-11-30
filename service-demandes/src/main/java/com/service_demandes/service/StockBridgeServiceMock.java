@@ -97,6 +97,7 @@ public class StockBridgeServiceMock implements StockBridge {
                 "disponible",    disponible,
                 "reserve",       0,
                 "enTransit",     0,
+                "seuilAlerte",   2,
                 "niveau",        niveau
         );
     }

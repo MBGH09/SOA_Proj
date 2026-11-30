@@ -91,12 +91,4 @@ public class DonStockClientAvecDisjoncteur implements DonStockClient {
         throw new DonStockIndisponibleException("Disjoncteur ouvert (test)", erreurDisjoncteur);
     }
 
-    // -------------------------------------------------------------------------
-    // LibererReservation — pas de disjoncteur en test
-    // -------------------------------------------------------------------------
-
-    @Override
-    public void libererReservation(UUID demandeId, String reference) {
-        // Best-effort en test : aucune action nécessaire
-    }
 }

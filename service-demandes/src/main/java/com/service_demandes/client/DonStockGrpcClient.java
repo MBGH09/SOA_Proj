@@ -108,6 +108,14 @@ public class DonStockGrpcClient implements DonStockClient {
         } catch (StatusRuntimeException erreurGrpc) {
             log.warn("VerifierEtReserver échoué — code gRPC : {}, message : {}",
                     erreurGrpc.getStatus().getCode(), erreurGrpc.getMessage());
+
+            // Préserver les erreurs permanentes gRPC (NOT_FOUND, etc.) sans conversion
+            if (erreurGrpc.getStatus().getCode() == io.grpc.Status.Code.NOT_FOUND) {
+                throw new DonStockIndisponibleException(
+                        "Don & Stock injoignable (code : " + erreurGrpc.getStatus().getCode() + ")",
+                        erreurGrpc);
+            }
+
             throw new DonStockIndisponibleException(
                     "Don & Stock injoignable (code : " + erreurGrpc.getStatus().getCode() + ")",
                     erreurGrpc);
@@ -180,18 +188,6 @@ public class DonStockGrpcClient implements DonStockClient {
             UUID demandeId, CallNotPermittedException erreurDisjoncteur) {
         log.warn("Disjoncteur donStock OUVERT — ConsulterReservation ignorée pour demande {}", demandeId);
         throw new DonStockIndisponibleException("Disjoncteur ouvert vers service-don-stock", erreurDisjoncteur);
-    }
-
-    // -------------------------------------------------------------------------
-    // LibererReservation (best-effort, pas de disjoncteur)
-    // -------------------------------------------------------------------------
-
-    @Override
-    public void libererReservation(UUID demandeId, String referenceReservation) {
-        // Le proto ne définit pas d'opération de libération explicite.
-        // Don & Stock gère son propre nettoyage. On trace uniquement.
-        log.info("Libération signalée (best-effort) — réservation {} / demande {}",
-                referenceReservation, demandeId);
     }
 
     // -------------------------------------------------------------------------

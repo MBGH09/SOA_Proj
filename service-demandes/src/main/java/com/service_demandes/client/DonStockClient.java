@@ -21,13 +21,6 @@ public interface DonStockClient {
     ReservationResultat verifierEtReserver(ReservationCommande commande);
 
     /**
-     * Libère une réservation locale devenue inutile (demande annulée pendant l'appel gRPC).
-     *
-     * @throws DonStockIndisponibleException si le service ne répond pas
-     */
-    void libererReservation(UUID demandeId, String reference);
-
-    /**
      * Consulte l'état actuel d'une réservation par son identifiant de demande.
      * Retourne {@code Optional.empty()} si la réservation est introuvable (NOT_FOUND).
      *

@@ -22,6 +22,7 @@ public final class StockNiveauMapper {
                 .setReserve(s.getReserve())
                 .setEnTransit(s.getEnTransit())
                 .setNiveau(computeNiveau(s))
+                .setSeuilAlerte(s.getSeuilAlerte())
                 .build();
     }
 

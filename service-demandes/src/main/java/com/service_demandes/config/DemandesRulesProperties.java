@@ -9,7 +9,7 @@ public class DemandesRulesProperties {
     private int compensationMax = 3;
     private int grpcDeadlineMs = 2000;
     private int retryJobsIntervalSec = 60;
-    private String donStockGrpcTarget = "static://service-don-stock:9090";
+    private String donStockGrpcTarget = "service-don-stock:9090";
     private String donneursUrl = "http://service-donneurs:8081";
 
     public int getCompensationMin() {

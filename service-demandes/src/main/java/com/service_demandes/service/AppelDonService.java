@@ -165,6 +165,44 @@ public class AppelDonService {
                 .toList();
     }
 
+    /**
+     * Ferme les appels UNIQUEMENT si le stock est revenu au-dessus du seuil.
+     * Évite de fermer prématurément un appel alors que d'autres demandes
+     * pour le même groupe/composant sont toujours en pénurie.
+     *
+     * @return le nombre d'appels fermés
+     */
+    @Transactional
+    public int fermerAppelsSiStockRecupere(GroupeSanguin groupeSanguin, Composant composant) {
+        List<AppelDon> appelsOuverts = trouverAppelsOuvertsPour(groupeSanguin, composant);
+
+        if (appelsOuverts.isEmpty()) {
+            return 0;
+        }
+
+        // Vérifier s'il reste des demandes en pénurie pour ce groupe + composant
+        boolean resteDemandesEnPenurie = demandeRepository.existsByGroupeSanguinAndComposantAndStatut(
+                groupeSanguin, composant, com.service_demandes.entity.StatutDemande.EN_PENURIE);
+
+        if (resteDemandesEnPenurie) {
+            log.debug("Stock récupéré pour {} / {} mais des demandes restent en pénurie — appels conservés",
+                    groupeSanguin, composant);
+            return 0;
+        }
+
+        // Aucune demande en pénurie : fermer les appels
+        Instant maintenant = Instant.now();
+        appelsOuverts.forEach(appel -> {
+            appel.setStatut(StatutAppelDon.FERME);
+            appel.setDateFermeture(maintenant);
+        });
+        appelDonRepository.saveAll(appelsOuverts);
+
+        log.info("Réconciliation : {} appel(s) fermé(s) automatiquement pour {} / {} (stock récupéré)",
+                appelsOuverts.size(), groupeSanguin, composant);
+        return appelsOuverts.size();
+    }
+
     // -------------------------------------------------------------------------
     // Lecture publique (GET /api/v1/appels)
     // -------------------------------------------------------------------------

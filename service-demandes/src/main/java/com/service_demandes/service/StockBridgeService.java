@@ -270,6 +270,7 @@ public class StockBridgeService implements StockBridge {
                 "disponible",    msg.getDisponible(),
                 "reserve",       msg.getReserve(),
                 "enTransit",     msg.getEnTransit(),
+                "seuilAlerte",   msg.getSeuilAlerte(),
                 "niveau",        msg.getNiveau().name()
         );
     }

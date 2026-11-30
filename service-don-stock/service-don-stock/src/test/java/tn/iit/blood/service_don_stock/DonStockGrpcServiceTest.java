@@ -297,6 +297,15 @@ class DonStockGrpcServiceTest {
         assertThat(result.name()).isEqualTo(expectedName);
     }
 
+    @Test
+    void stockNiveauMapper_toProto_carriesAlertThreshold() {
+        StockNiveau s = stock("l", "A_POS", "CGR", 12, 7);
+
+        NiveauStockMessage message = StockNiveauMapper.toProto(s, lieu("l", true));
+
+        assertThat(message.getSeuilAlerte()).isEqualTo(7);
+    }
+
     // ================================================================
     // ConsulterReservation — not found
     // ================================================================

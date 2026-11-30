@@ -28,7 +28,7 @@ blood:
   creneau-capacite-defaut: ${CRENEAU_CAPACITE_DEFAUT:4}
   retry-jobs-interval-sec: ${RETRY_JOBS_INTERVAL_SEC:60}
   grpc-deadline-ms: ${GRPC_DEADLINE_MS:2000}
-  don-stock-grpc-target: ${DON_STOCK_GRPC_TARGET:static://service-don-stock:9090}
+  don-stock-grpc-target: ${DON_STOCK_GRPC_TARGET:service-don-stock:9090}
 
 management:
   endpoints:
