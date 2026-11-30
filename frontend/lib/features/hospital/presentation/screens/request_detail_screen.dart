@@ -404,7 +404,9 @@ class _ReservationCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: AppSpacing.lg),
-          if (source == null)
+          if (source == null &&
+              request.reservationReference == null &&
+              request.reservationStatus == null)
             Text(
               request.status == RequestStatus.shortage
                   ? 'No place has the blood yet. An emergency appeal is open '
@@ -479,7 +481,8 @@ class _DeliveryCard extends StatelessWidget {
     final hasDelivery =
         request.deliveryFrom != null ||
         request.deliveryTo != null ||
-        request.estimatedMinutes != null;
+        request.estimatedMinutes != null ||
+        request.trackingReference != null;
 
     return AppCard(
       padding: const EdgeInsets.all(AppSpacing.xl),
