@@ -1,8 +1,8 @@
 package com.service_donneurs.service;
 
-import com.service_donneurs.config.BloodRulesProperties;
 import com.service_donneurs.dto.CreneauRequest;
 import com.service_donneurs.dto.CreneauResponse;
+import com.service_donneurs.config.BloodRulesProperties;
 import com.service_donneurs.model.Centre;
 import com.service_donneurs.model.Creneau;
 import com.service_donneurs.repository.CentreRepository;
@@ -50,8 +50,6 @@ public class CreneauService {
         creneau.setCentre(centre);
         creneau.setDebut(request.debut());
         creneau.setFin(request.fin());
-        // S3-06: apply the configured default when the caller omits the capacity
-        // so the column (NOT NULL) is never set to null.
         creneau.setCapacite(
                 request.capacite() != null
                         ? request.capacite()

@@ -46,8 +46,6 @@ public class AjournementService {
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Donneur introuvable"));
 
-        // R4/S3-06: a reversed date range would make the deferral permanently
-        // inactive, so the active-deferral check would never fire for that donor.
         if (request.dateFin() != null
                 && request.dateDebut() != null
                 && request.dateFin().isBefore(request.dateDebut())) {
