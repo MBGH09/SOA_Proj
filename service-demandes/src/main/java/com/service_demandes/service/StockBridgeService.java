@@ -199,6 +199,19 @@ public class StockBridgeService implements StockBridge {
                     "Le service de stock est temporairement indisponible (stream gRPC déconnecté)");
         }
 
+        // R10 : valider groupeStr contre l'enum avant de filtrer.
+        // Une valeur inconnue filtrerait silencieusement tous les résultats
+        // et retournerait 200 avec une liste vide, trompant l'appelant.
+        if (groupeStr != null && !groupeStr.isBlank()) {
+            try {
+                com.service_demandes.entity.GroupeSanguin.valueOf(groupeStr.toUpperCase());
+            } catch (IllegalArgumentException e) {
+                throw new com.service_demandes.exception.RequeteInvalideException(
+                        "Groupe sanguin inconnu : '" + groupeStr
+                        + "'. Valeurs acceptées : A_POS, A_NEG, B_POS, B_NEG, AB_POS, AB_NEG, O_POS, O_NEG");
+            }
+        }
+
         return cache.values().stream()
                 .filter(msg -> lieuId == null || lieuId.isBlank() || lieuId.equals(msg.getLieuId()))
                 .filter(msg -> groupeStr == null || groupeStr.isBlank()

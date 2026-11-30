@@ -75,6 +75,13 @@
             <groupId>org.flywaydb</groupId>
             <artifactId>flyway-database-postgresql</artifactId>
         </dependency>
+        <!-- Starter Flyway requis par Spring Boot 4 pour charger le module spring-boot-flyway
+             et déclencher l'auto-configuration : sans lui V1__init.sql ne s'exécute pas
+             et le service ne démarre pas avec ddl-auto=validate (S6-04). -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-flyway</artifactId>
+        </dependency>
 
         <!-- ===== Actuator ===== -->
         <dependency>
