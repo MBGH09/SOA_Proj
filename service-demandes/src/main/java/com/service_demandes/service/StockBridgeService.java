@@ -158,7 +158,7 @@ public class StockBridgeService implements StockBridge {
         try {
             for (NiveauStockMessage msg : snapshot) {
                 emitter.send(SseEmitter.event()
-                        .name("stock")
+                        .name("niveau")
                         .data(niveauStockVersMap(msg)));
             }
         } catch (IOException e) {
@@ -219,7 +219,7 @@ public class StockBridgeService implements StockBridge {
             for (SseEmitter emitter : emitters) {
                 try {
                     emitter.send(SseEmitter.event()
-                            .name("stock")
+                            .name("niveau")
                             .data(niveauStockVersMap(msg)));
                 } catch (IOException e) {
                     morts.add(emitter);
@@ -262,16 +262,17 @@ public class StockBridgeService implements StockBridge {
      * sérialisable en JSON par Jackson sans dépendance à protobuf-java-util.
      */
     private Map<String, Object> niveauStockVersMap(NiveauStockMessage msg) {
+        // Les champs obligatoires du schéma NiveauStock (contrat OpenAPI) sont :
+        // lieuId, groupeSanguin, composant, quantite, seuilAlerte, niveau, timestamp.
+        // "disponible" n'est pas dans le schéma ; on utilise "quantite" à la place.
         return Map.of(
                 "lieuId",        msg.getLieuId(),
-                "lieuNom",       msg.getLieuNom(),
                 "groupeSanguin", msg.getGroupeSanguin().name(),
                 "composant",     msg.getComposant().name(),
-                "disponible",    msg.getDisponible(),
-                "reserve",       msg.getReserve(),
-                "enTransit",     msg.getEnTransit(),
+                "quantite",      msg.getDisponible(),
                 "seuilAlerte",   msg.getSeuilAlerte(),
-                "niveau",        msg.getNiveau().name()
+                "niveau",        msg.getNiveau().name(),
+                "timestamp",     java.time.Instant.now().toString()
         );
     }
 }

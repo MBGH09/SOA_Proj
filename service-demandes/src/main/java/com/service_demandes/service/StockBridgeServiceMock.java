@@ -48,8 +48,8 @@ public class StockBridgeServiceMock implements StockBridge {
 
         // Snapshot initial
         try {
-            emitter.send(SseEmitter.event().name("stock").data(niveauFactice("CHU-1", "O_NEG", "CGR", 2, "BAS")));
-            emitter.send(SseEmitter.event().name("stock").data(niveauFactice("CHU-1", "A_POS", "CGR", 12, "MOYEN")));
+            emitter.send(SseEmitter.event().name("niveau").data(niveauFactice("CHU-1", "O_NEG", "CGR", 2, "BAS")));
+            emitter.send(SseEmitter.event().name("niveau").data(niveauFactice("CHU-1", "A_POS", "CGR", 12, "MOYEN")));
         } catch (IOException e) {
             retirer(emitter);
         }
@@ -74,7 +74,7 @@ public class StockBridgeServiceMock implements StockBridge {
         synchronized (emitters) {
             for (SseEmitter e : emitters) {
                 try {
-                    e.send(SseEmitter.event().name("stock").data(msg));
+                    e.send(SseEmitter.event().name("niveau").data(msg));
                 } catch (IOException ex) {
                     morts.add(e);
                 }

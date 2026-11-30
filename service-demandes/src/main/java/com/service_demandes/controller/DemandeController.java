@@ -70,7 +70,7 @@ public class DemandeController {
      */
     @GetMapping
     public List<DemandeResponse> lister(
-            @RequestParam(required = false) StatutDemande filtreStatut,
+            @RequestParam(name = "statut", required = false) StatutDemande filtreStatut,
             @RequestParam(name = "hopitalId", required = false) String filtreHopitalId) {
         return demandeService.lister(filtreStatut, filtreHopitalId)
                 .stream()

@@ -69,7 +69,7 @@ public class StockController {
     @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
     public List<Map<String, Object>> niveaux(
             @RequestParam(required = false) String lieuId,
-            @RequestParam(required = false) String groupe) {
+            @RequestParam(name = "groupeSanguin", required = false) String groupe) {
         return bridge.obtenirNiveaux(lieuId, groupe);
     }
 

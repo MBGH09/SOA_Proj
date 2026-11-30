@@ -250,6 +250,22 @@ paths:
   /demandes/{id}/compensations:
     parameters:
       - $ref: '#/components/parameters/DemandeId'
+    get:
+      tags: [Compensations]
+      operationId: listerCompensations
+      summary: Lister les compensations d'une demande
+      description: Retourne toutes les compensations enregistrées pour la demande (D7).
+      responses:
+        '200':
+          description: Liste des compensations.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Compensation'
+        '404':
+          $ref: '#/components/responses/NonTrouve'
     post:
       tags: [Compensations]
       operationId: enregistrerCompensation
@@ -358,6 +374,19 @@ paths:
         schema:
           type: string
           format: uuid
+    get:
+      tags: [Appels]
+      operationId: lireAppel
+      summary: Lire un appel public
+      responses:
+        '200':
+          description: L'appel.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppelDon'
+        '404':
+          $ref: '#/components/responses/NonTrouve'
     patch:
       tags: [Appels]
       operationId: fermerAppel

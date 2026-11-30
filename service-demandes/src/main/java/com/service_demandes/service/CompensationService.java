@@ -122,9 +122,14 @@ public class CompensationService {
     }
 
     private void rafraichirCompteurCompensationsReçues(Demande demande, UUID demandeId) {
-        long nombreDeCompensationsEnregistrees = compensationRepository.countByDemandeId(demandeId);
-        demande.setCompensationRecue((int) nombreDeCompensationsEnregistrees);
-        demandeRepository.save(demande);
+        // Verrouiller la ligne de demande en écriture avant le count pour éviter
+        // que deux certificats concurrents lisent chacun son propre count non commité
+        // et écrivent tous les deux compensationRecue = 1 (lost update, R26).
+        demandeRepository.findByIdVerrouillee(demandeId).ifPresent(demandeVerrouillee -> {
+            long nombreDeCompensationsEnregistrees = compensationRepository.countByDemandeId(demandeId);
+            demandeVerrouillee.setCompensationRecue((int) nombreDeCompensationsEnregistrees);
+            demandeRepository.save(demandeVerrouillee);
+        });
     }
 
     // -------------------------------------------------------------------------
