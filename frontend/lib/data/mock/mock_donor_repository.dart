@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart' show rootBundle;
 
+import '../../core/config/app_config.dart';
 import '../../core/errors/api_error.dart';
 import '../../core/time/clock.dart';
 import '../models/donor.dart';
@@ -22,7 +23,7 @@ class MockDonorRepository implements DonorRepository {
   /// National rule defaults (study §16). The real service reads them from its
   /// environment; the mock keeps the same defaults so the demo matches.
   static const int ageMin = 18;
-  static const int ageMax = 70;
+  static const int ageMax = AppConfig.ageMax;
   static const int agePremierDonMax = 65;
   static const int weightMinKg = 50;
 
@@ -93,7 +94,7 @@ class MockDonorRepository implements DonorRepository {
 
     final checks = <EligibilityCheck>[
       EligibilityCheck(
-        label: 'Between 18 and 70 years old',
+        label: 'Between $ageMin and $ageMax years old',
         detail: 'You are $age · ${ageInRange ? 'satisfied' : 'not satisfied'}',
         satisfied: ageInRange,
       ),

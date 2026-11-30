@@ -39,6 +39,9 @@ abstract final class AppConfig {
     defaultValue: '1',
   );
 
+  /// Maximum donor age (rule R1), overridable via `--dart-define=AGE_MAX=...`.
+  static const int ageMax = int.fromEnvironment('AGE_MAX', defaultValue: 70);
+
   static const Duration connectTimeout = Duration(seconds: 5);
   static const Duration receiveTimeout = Duration(seconds: 15);
 }

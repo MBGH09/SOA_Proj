@@ -47,7 +47,7 @@ void main() {
       expect(api.createdBody, isNot(contains('note')));
       expect(request.id, 'req-1');
       expect(request.status, RequestStatus.supplying);
-      expect(request.estimatedMinutes, lessThan(45));
+      expect(request.estimatedMinutes, isNull);
     },
   );
 

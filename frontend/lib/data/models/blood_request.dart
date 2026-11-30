@@ -403,6 +403,7 @@ class BloodRequestDraft {
     required this.component,
     required this.units,
     required this.urgency,
+    this.compensationRequested,
     this.note,
   });
 
@@ -412,6 +413,7 @@ class BloodRequestDraft {
   final BloodComponent component;
   final int units;
   final RequestUrgency urgency;
+  final int? compensationRequested;
   final String? note;
 
   /// Contract checks for `DemandeRequest` (R11, R19, patterns).
@@ -433,6 +435,12 @@ class BloodRequestDraft {
 
     if (units < 1) {
       fields['units'] = 'A request needs at least one unit.';
+    }
+
+    if (compensationRequested != null &&
+        (compensationRequested! < 2 || compensationRequested! > 3)) {
+      fields['compensationDemandee'] =
+          'Family compensation must be 2 or 3 donors.';
     }
 
     if (fields.isNotEmpty) {
@@ -461,5 +469,7 @@ class BloodRequestDraft {
     'composant': component.apiValue,
     'quantitePoches': units,
     'urgence': urgency.apiValue,
+    if (compensationRequested != null)
+      'compensationDemandee': compensationRequested,
   };
 }
