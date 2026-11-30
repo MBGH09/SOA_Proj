@@ -1,6 +1,10 @@
 # Optional host access to the databases. Not used by CI.
 # docker compose -f docker-compose.yml -f docker-compose.dev.yml up
 services:
+  service-donneurs:
+    ports:
+      - "${SERVER_PORT_DONNEURS:-8081}:${SERVER_PORT_DONNEURS:-8081}"
+
   donneurs-db:
     ports:
       - "5433:5432"

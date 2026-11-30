@@ -263,6 +263,8 @@ paths:
       responses:
         "201":
           description: Rendez-vous créé
+        "404":
+          description: Donneur, centre ou créneau introuvable
 
   /api/rendez-vous/{id}:
 

@@ -29,43 +29,47 @@ public class DonneurService {
                 .orElseThrow(() -> new RuntimeException("Donneur introuvable")));
     }
 
-public DonneurResponse create(DonneurRequest request) {
+    public DonneurResponse create(DonneurRequest request) {
 
-    if (request == null
-            || request.cin() == null
-            || !request.cin().matches("\\d{8}")
-            || request.nom() == null
-            || request.nom().isBlank()
-            || request.prenom() == null
-            || request.prenom().isBlank()) {
+        if (request == null
+                || request.cin() == null
+                || !request.cin().matches("\\d{8}")
+                || request.nom() == null
+                || request.nom().isBlank()
+                || request.prenom() == null
+                || request.prenom().isBlank()
+                || request.dateNaissance() == null
+                || request.poidsKg() == null
+                || request.groupeSanguin() == null
+                || request.groupeSanguin().isBlank()) {
 
-        throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
-                "Donneur invalide");
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Donneur invalide");
+        }
+        if (donneurRepository.findByCin(request.cin()).isPresent()) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "CIN déjà existant");
+        }
+
+        Donneur donneur = new Donneur();
+
+        donneur.setCin(request.cin());
+        donneur.setNom(request.nom());
+        donneur.setPrenom(request.prenom());
+        donneur.setDateNaissance(request.dateNaissance());
+        donneur.setPoidsKg(request.poidsKg());
+        donneur.setGroupeSanguin(request.groupeSanguin());
+        donneur.setVille(request.ville());
+        donneur.setTelephone(request.telephone());
+        donneur.setPremierDon(request.premierDon());
+
+        return toResponse(
+                donneurRepository.save(donneur));
     }
 
-    if (donneurRepository.findByCin(request.cin()).isPresent()) {
-
-        throw new ResponseStatusException(
-                HttpStatus.CONFLICT,
-                "CIN déjà existant");
-    }
-
-    Donneur donneur = new Donneur();
-
-    donneur.setCin(request.cin());
-    donneur.setNom(request.nom());
-    donneur.setPrenom(request.prenom());
-    donneur.setDateNaissance(request.dateNaissance());
-    donneur.setPoidsKg(request.poidsKg());
-    donneur.setGroupeSanguin(request.groupeSanguin());
-    donneur.setVille(request.ville());
-    donneur.setTelephone(request.telephone());
-    donneur.setPremierDon(request.premierDon());
-
-    return toResponse(
-            donneurRepository.save(donneur));
-}
     public DonneurResponse update(Long id, DonneurRequest request) {
 
         Donneur donneur = donneurRepository.findById(id)
@@ -76,6 +80,14 @@ public DonneurResponse create(DonneurRequest request) {
         donneur.setPoidsKg(request.poidsKg());
         donneur.setVille(request.ville());
         donneur.setTelephone(request.telephone());
+        donneur.setDateNaissance(
+                request.dateNaissance());
+
+        donneur.setGroupeSanguin(
+                request.groupeSanguin());
+
+        donneur.setPremierDon(
+                request.premierDon());
 
         return toResponse(donneurRepository.save(donneur));
     }

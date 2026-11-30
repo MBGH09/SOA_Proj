@@ -9,4 +9,12 @@ public interface RendezVousRepository
         extends JpaRepository<RendezVous, Long> {
 
     List<RendezVous> findByDonneurId(Long donneurId);
+
+    long countByCreneauIdAndStatut(
+        Long creneauId,
+        String statut);
+    List<RendezVous> findByDonneurIdAndStatut(
+        Long donneurId,
+        String statut);
+
 }

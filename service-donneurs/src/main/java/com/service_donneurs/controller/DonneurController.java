@@ -3,7 +3,10 @@ package com.service_donneurs.controller;
 import com.service_donneurs.dto.DonneurRequest;
 import com.service_donneurs.dto.DonneurResponse;
 import com.service_donneurs.service.DonneurService;
+
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.ResponseStatus;
 
 import java.util.List;
 
@@ -27,12 +30,13 @@ public class DonneurController {
         return donneurService.getById(id);
     }
 
-    @PostMapping
-    public DonneurResponse create(
-            @RequestBody DonneurRequest request) {
+ @PostMapping
+@ResponseStatus(HttpStatus.CREATED)
+public DonneurResponse create(
+        @RequestBody DonneurRequest request) {
 
-        return donneurService.create(request);
-    }
+    return donneurService.create(request);
+}
 
     @PutMapping("/{id}")
     public DonneurResponse update(

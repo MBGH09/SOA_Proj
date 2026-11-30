@@ -1,11 +1,23 @@
 package com.service_donneurs.service;
 
+import com.service_donneurs.dto.EligibilityResponse;
 import com.service_donneurs.dto.RendezVousRequest;
 import com.service_donneurs.dto.RendezVousResponse;
-import com.service_donneurs.model.*;
-import com.service_donneurs.repository.*;
-import org.springframework.stereotype.Service;
+import com.service_donneurs.model.Centre;
+import com.service_donneurs.model.Creneau;
+import com.service_donneurs.model.Donneur;
+import com.service_donneurs.model.RendezVous;
+import com.service_donneurs.repository.AjournementRepository;
+import com.service_donneurs.repository.CentreRepository;
+import com.service_donneurs.repository.CreneauRepository;
+import com.service_donneurs.repository.DonneurRepository;
+import com.service_donneurs.repository.RendezVousRepository;
 
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.time.LocalDate;
 import java.util.List;
 
 @Service
@@ -15,52 +27,146 @@ public class RendezVousService {
     private final DonneurRepository donneurRepository;
     private final CentreRepository centreRepository;
     private final CreneauRepository creneauRepository;
+    private final EligibilityService eligibilityService;
+    private final AjournementRepository ajournementRepository;
 
     public RendezVousService(
             RendezVousRepository rendezVousRepository,
             DonneurRepository donneurRepository,
             CentreRepository centreRepository,
-            CreneauRepository creneauRepository) {
+            CreneauRepository creneauRepository,
+            EligibilityService eligibilityService,
+            AjournementRepository ajournementRepository) {
 
         this.rendezVousRepository = rendezVousRepository;
         this.donneurRepository = donneurRepository;
         this.centreRepository = centreRepository;
         this.creneauRepository = creneauRepository;
+        this.eligibilityService = eligibilityService;
+        this.ajournementRepository = ajournementRepository;
     }
 
     public List<RendezVousResponse> getAll() {
-        return rendezVousRepository.findAll().stream()
+
+        return rendezVousRepository.findAll()
+                .stream()
                 .map(this::toResponse)
                 .toList();
     }
 
     public RendezVousResponse getById(Long id) {
 
-        return toResponse(rendezVousRepository.findById(id)
+        RendezVous rdv = rendezVousRepository.findById(id)
                 .orElseThrow(() ->
-                        new RuntimeException("Rendez-vous introuvable")));
+                        new ResponseStatusException(
+                                HttpStatus.NOT_FOUND,
+                                "Rendez-vous introuvable"));
+
+        return toResponse(rdv);
     }
 
     public List<RendezVousResponse> getByDonneur(Long donneurId) {
 
-        return rendezVousRepository.findByDonneurId(donneurId).stream()
+        return rendezVousRepository.findByDonneurId(donneurId)
+                .stream()
                 .map(this::toResponse)
                 .toList();
     }
 
-    public RendezVousResponse create(RendezVousRequest request) {
+    public RendezVousResponse create(
+            RendezVousRequest request) {
 
         Donneur donneur = donneurRepository
                 .findById(request.donneurId())
-                .orElseThrow();
+                .orElseThrow(() ->
+                        new ResponseStatusException(
+                                HttpStatus.NOT_FOUND,
+                                "Donneur introuvable"));
 
         Centre centre = centreRepository
                 .findById(request.centreId())
-                .orElseThrow();
+                .orElseThrow(() ->
+                        new ResponseStatusException(
+                                HttpStatus.NOT_FOUND,
+                                "Centre introuvable"));
 
         Creneau creneau = creneauRepository
                 .findById(request.creneauId())
-                .orElseThrow();
+                .orElseThrow(() ->
+                        new ResponseStatusException(
+                                HttpStatus.NOT_FOUND,
+                                "Créneau introuvable"));
+
+        // Canal obligatoire
+        if (request.canal() == null
+                || request.canal().isBlank()) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Canal obligatoire");
+        }
+
+        // Le créneau doit appartenir au centre choisi
+        if (!creneau.getCentre()
+                .getId()
+                .equals(centre.getId())) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Le créneau ne correspond pas au centre");
+        }
+
+        // Vérification des ajournements actifs
+        EligibilityResponse eligibility =
+                eligibilityService.verifier(
+                        donneur,
+                        hasActiveDeferral(
+                                donneur.getId()));
+
+        if (!eligibility.eligible()) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    eligibility.motif());
+        }
+
+        // Vérification de la capacité
+        long planifies =
+                rendezVousRepository
+                        .countByCreneauIdAndStatut(
+                                creneau.getId(),
+                                "PLANIFIE");
+
+        if (planifies >= creneau.getCapacite()) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Créneau complet");
+        }
+
+        // Un seul rendez-vous planifié par jour
+        List<RendezVous> rdvs =
+                rendezVousRepository
+                        .findByDonneurIdAndStatut(
+                                donneur.getId(),
+                                "PLANIFIE");
+
+        boolean dejaReserve =
+                rdvs.stream()
+                        .anyMatch(r ->
+                                r.getCreneau()
+                                 .getDebut()
+                                 .toLocalDate()
+                                 .equals(
+                                         creneau.getDebut()
+                                                .toLocalDate()));
+
+        if (dejaReserve) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Un rendez-vous existe déjà ce jour");
+        }
 
         RendezVous rdv = new RendezVous();
 
@@ -71,32 +177,74 @@ public class RendezVousService {
         rdv.setCanal(request.canal());
         rdv.setStatut("PLANIFIE");
 
-        return toResponse(rendezVousRepository.save(rdv));
+        return toResponse(
+                rendezVousRepository.save(rdv));
     }
 
     public RendezVousResponse annuler(Long id) {
 
         RendezVous rdv = rendezVousRepository.findById(id)
                 .orElseThrow(() ->
-                        new RuntimeException("Rendez-vous introuvable"));
+                        new ResponseStatusException(
+                                HttpStatus.NOT_FOUND,
+                                "Rendez-vous introuvable"));
 
         rdv.setStatut("ANNULE");
 
-        return toResponse(rendezVousRepository.save(rdv));
+        return toResponse(
+                rendezVousRepository.save(rdv));
     }
 
     public void delete(Long id) {
 
+        if (!rendezVousRepository.existsById(id)) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Rendez-vous introuvable");
+        }
+
         rendezVousRepository.deleteById(id);
     }
 
-    private RendezVousResponse toResponse(RendezVous rendezVous) {
+    private boolean hasActiveDeferral(
+            Long donneurId) {
+
+        return ajournementRepository
+                .findByDonneurId(donneurId)
+                .stream()
+                .anyMatch(a ->
+
+                        !a.getDateDebut()
+                                .isAfter(LocalDate.now())
+
+                        &&
+
+                        !a.getDateFin()
+                                .isBefore(LocalDate.now()));
+    }
+
+    private RendezVousResponse toResponse(
+            RendezVous rendezVous) {
+
         return new RendezVousResponse(
+
                 rendezVous.getId(),
-                rendezVous.getDonneur() == null ? null : rendezVous.getDonneur().getId(),
-                rendezVous.getCentre() == null ? null : rendezVous.getCentre().getId(),
-                rendezVous.getCreneau() == null ? null : rendezVous.getCreneau().getId(),
+
+                rendezVous.getDonneur() == null
+                        ? null
+                        : rendezVous.getDonneur().getId(),
+
+                rendezVous.getCentre() == null
+                        ? null
+                        : rendezVous.getCentre().getId(),
+
+                rendezVous.getCreneau() == null
+                        ? null
+                        : rendezVous.getCreneau().getId(),
+
                 rendezVous.getCanal(),
+
                 rendezVous.getStatut());
     }
 }
