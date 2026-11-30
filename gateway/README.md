@@ -18,12 +18,12 @@ JWT, applique les règles de rôle et limite le débit par adresse IP.
 | JDK | 17 (`C:\Program Files\Java\jdk-17`) | Compilation et exécution |
 | Maven | 3.9.x | `mvn clean verify`, `mvn spring-boot:run` |
 | Docker (optionnel) | client 29.8.2, Compose v5.5.1 | Construction de l'image et Compose |
-| `curl`, `jq` | — | Appels API des exemples ci-dessous |
+| `curl.exe` | Fourni avec Windows 10/11 | Appels API des exemples ci-dessous |
 
 Tous les réglages sensibles et de déploiement sont lus depuis des variables
-d'environnement (`application.yml`). Le fichier `.env.example` à la racine est
-un modèle : il est vide dans la branche actuelle, utilisez le tableau ci-dessous
-pour renseigner votre environnement. **Aucun secret n'est committé.**
+d'environnement (`application.yml`). Le fichier `.env.example` à la racine sert
+de modèle : copiez-le vers `.env`, puis remplacez les valeurs d'exemple.
+**Aucun secret réel n'est committé.**
 
 ## Démarrage
 
@@ -43,12 +43,28 @@ Sans microservices démarrés, les routes répondent `503` ou `504` ; la santé
 ### Conteneur Docker (S2-11)
 
 Le `Dockerfile` est dérivé du modèle de Student 7. Le contexte de build est la
-**racine du dépôt** (le Dockerfile référence `gateway/pom.xml` et `gateway/src`) :
+**racine du dépôt** (le Dockerfile référence `gateway/pom.xml` et `gateway/src`).
 
-```powershell
-docker build -f gateway/Dockerfile -t soa-gateway:s2-11 .
-docker run --rm -p 8090:8090 --env-file .env soa-gateway:s2-11
-```
+1. Créer le fichier de configuration local à partir du modèle. Après un nouveau
+   clone, `.env` n'existe pas encore :
+
+   ```powershell
+   Copy-Item .env.example .env
+   ```
+
+2. Remplacer les valeurs d'exemple de `.env` par des valeurs locales. Le
+   Gateway refuse de démarrer sans `JWT_SECRET` (au moins 32 caractères) ni
+   sans les quatre `DEMO_*_PASSWORD` (`SecurityConfiguration` et
+   `DemoUserService`). `.env` est ignoré par Git ; ne jamais y placer un secret
+   réel ou de production.
+
+3. Construire l'image, puis démarrer le conteneur en lui passant explicitement
+   le fichier `.env` :
+
+   ```powershell
+   docker build -f gateway/Dockerfile -t soa-gateway:s2-11 .
+   docker run --rm -p 8090:8090 --env-file .env soa-gateway:s2-11
+   ```
 
 Avec le `docker-compose.yml` de Student 7, le gateway est lancé avec
 `SERVER_PORT=8080` et expose le port `8080`. Le build Docker n'a pas pu être
@@ -72,6 +88,8 @@ et `DEMANDES_URL=http://service-demandes:8082`. Sans ces deux URL, les défauts
 | `GATEWAY_CONNECT_TIMEOUT_MS` | `2000` | Timeout de connexion HTTP |
 | `GATEWAY_RESPONSE_TIMEOUT_MS` | `10000` | Timeout de réponse HTTP (hors flux SSE) |
 | `JWT_SECRET` | — (obligatoire) | Secret HMAC HS256, au moins 32 caractères |
+| `DEMO_*_USERNAME` | `donor`, `staff`, `hopital`, `admin` | Identifiants des quatre comptes de démonstration |
+| `DEMO_*_PASSWORD` | — (obligatoires) | Mots de passe des quatre comptes ; un mot de passe vide bloque le démarrage |
 | `RATE_LIMIT_ENABLED` | `true` | Active la limitation de débit |
 | `RATE_LIMIT_PER_MIN` | `120` | Requêtes autorisées par IP et par minute |
 
@@ -183,16 +201,31 @@ proxifiée. Exemple avec le port local par défaut :
 
 ```powershell
 $GATEWAY = "http://localhost:8090"
-$TOKEN = (curl -s -X POST "$GATEWAY/api/v1/auth/login" `
-  -H "Content-Type: application/json" `
-  -d '{"username":"staff","password":"<mot-de-passe-staff>"}' | jq -r .token)
-curl -H "Authorization: Bearer $TOKEN" "$GATEWAY/api/v1/rendez-vous"
+$json = '{"username":"staff","password":"<mot-de-passe-staff>"}'
+$TOKEN = ($json | curl.exe -s -X POST "$GATEWAY/api/v1/auth/login" `
+  -H "Content-Type: application/json" -d "@-" | ConvertFrom-Json).token
+curl.exe -H "Authorization: Bearer $TOKEN" "$GATEWAY/api/v1/rendez-vous"
+```
+
+Sous Windows PowerShell 5.1, `curl` est un alias de `Invoke-WebRequest` :
+utilisez explicitement `curl.exe`. Le JSON est envoyé par l'entrée standard
+(`-d "@-"`) pour éviter la perte des guillemets dans les arguments natifs de
+PowerShell 5.1. Variante PowerShell native, sans `curl.exe` ni `jq` :
+
+```powershell
+$GATEWAY = "http://localhost:8090"
+$body = @{ username = "staff"; password = "<mot-de-passe-staff>" } | ConvertTo-Json -Compress
+$login = Invoke-RestMethod -Method Post -Uri "$GATEWAY/api/v1/auth/login" `
+  -ContentType "application/json" -Body $body
+$headers = @{ Authorization = "Bearer $($login.token)" }
+Invoke-RestMethod -Method Get -Uri "$GATEWAY/api/v1/rendez-vous" -Headers $headers
 ```
 
 Les quatre comptes de démonstration (`donor`, `staff`, `hopital`, `admin`) sont
-configurés par `DEMO_*_USERNAME` / `DEMO_*_PASSWORD` ; aucun mot de passe n'a de
-valeur par défaut. Sous le quota S2-09, une requête sans token répond `401`, un
-rôle insuffisant répond `403`.
+configurés par `DEMO_*_USERNAME` / `DEMO_*_PASSWORD` (modèle dans
+`.env.example`) ; aucun mot de passe n'a de valeur par défaut : le Gateway
+refuse de démarrer si l'un est vide. Sous le quota S2-09, une requête sans token
+répond `401`, un rôle insuffisant répond `403`.
 
 Pour Student 7 : exposer le token dans une variable Postman **`{{token}}`**
 et l'utiliser comme `Authorization: Bearer {{token}}`. Les rôles et la matrice
@@ -205,7 +238,7 @@ Sans microservice démarré (ou après l'arrêt d'un service), le Gateway répon
 JSON structuré plutôt qu'une page HTML :
 
 ```powershell
-curl -i http://localhost:8090/api/v1/centres
+curl.exe -i http://localhost:8090/api/v1/centres
 # HTTP/1.1 503 Service Unavailable
 # {"timestamp":"...","status":503,"error":"Service Unavailable",
 #  "message":"...","path":"/api/v1/centres","requestId":"..."}
