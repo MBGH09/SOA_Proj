@@ -221,7 +221,7 @@ class DonStockGrpcInProcessTest {
                 .thenReturn(Optional.of(lieu("lieu-clinique-sfax", false)));
         when(reservationRepo.save(any(Reservation.class))).thenAnswer(i -> i.getArgument(0));
         when(reservationRepo.compareAndSetStatut(
-                anyString(), anyString(), anyString(), anyString(), anyString(), anyInt()))
+                anyString(), any(), anyString(), anyString(), anyString(), anyInt()))
                 .thenReturn(1);
         when(stockRepo.findByKeyForUpdate("lieu-clinique-sfax", "B_POS", "PLASMA"))
                 .thenReturn(Optional.of(stock("lieu-clinique-sfax", "B_POS", "PLASMA", 0, 6)));

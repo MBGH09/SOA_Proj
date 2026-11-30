@@ -203,11 +203,34 @@ public class DonStockGrpcService extends DonStockServiceGrpc.DonStockServiceImpl
                         request.getUrgence().name(),
                         request.getDemandeId());
             } catch (StockInsuffisantException e) {
-                inTransaction(() -> {
-                    pending.setStatut(StatutReservation.STOCK_INSUFFISANT_PARTOUT.name());
-                    return reservationRepo.save(pending);
-                });
-                log.warn("Stock insuffisant partout for demande {}", request.getDemandeId());
+                // A concurrent call for the same demandeId may have received the
+                // accepted answer while this one received the shortage answer (the
+                // CNTS persists accepted orders). Only mark the shortage while the
+                // row is still pending, otherwise the stale shortage would overwrite
+                // the recorded confirmation (R18).
+                boolean markedShortage = inTransaction(() -> reservationRepo.compareAndSetStatut(
+                        pending.getDemandeId(),
+                        ReservationStatuts.EN_ATTENTE_VALUES,
+                        StatutReservation.STOCK_INSUFFISANT_PARTOUT.name()) == 1);
+                if (markedShortage) {
+                    log.warn("Stock insuffisant partout for demande {}", request.getDemandeId());
+                } else {
+                    // The row was confirmed by the overlapping caller: its accepted
+                    // answer is the one that stands, so answer with the stored state.
+                    Optional<Reservation> stored =
+                            reservationRepo.findByDemandeId(pending.getDemandeId());
+                    if (stored.isPresent()
+                            && !ReservationStatuts.EN_ATTENTE_VALUES.contains(stored.get().getStatut())
+                            && !StatutReservation.STOCK_INSUFFISANT_PARTOUT.name()
+                                    .equals(stored.get().getStatut())) {
+                        log.info("Demande {} was confirmed concurrently; answering with the stored order",
+                                request.getDemandeId());
+                        responseObserver.onNext(toVerifierResponse(stored.get()));
+                        responseObserver.onCompleted();
+                        return;
+                    }
+                }
+
                 responseObserver.onNext(VerifierEtReserverResponse.newBuilder()
                         .setStatut(StatutReservation.STOCK_INSUFFISANT_PARTOUT)
                         .build());
@@ -233,7 +256,7 @@ public class DonStockGrpcService extends DonStockServiceGrpc.DonStockServiceImpl
             inTransaction(() -> {
                 int claimed = reservationRepo.compareAndSetStatut(
                         pending.getDemandeId(),
-                        pending.getStatut(),
+                        ReservationStatuts.CONFIRMABLE_VALUES,
                         StatutReservation.APPROVISIONNEMENT_COMMANDE.name(),
                         soapResp.getReference(),
                         soapResp.getCentreSource(),

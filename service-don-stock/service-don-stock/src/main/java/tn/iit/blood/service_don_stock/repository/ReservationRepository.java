@@ -30,6 +30,9 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
      * but only the caller whose UPDATE actually flips the status may increase
      * en_transit, otherwise two success paths create phantom stock.
      *
+     * Pass CONFIRMABLE_VALUES as expected statuses: an accepted answer must also
+     * be able to replace a shortage mark left by the overlapping call, still once.
+     *
      * @return 1 when this caller won the transition, 0 when another caller already did
      */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
@@ -39,11 +42,29 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
            "    r.centreSource = :centreSource, " +
            "    r.etaMinutes = :etaMinutes, " +
            "    r.updatedAt = CURRENT_TIMESTAMP " +
-           "WHERE r.demandeId = :demandeId AND r.statut = :expectedStatut")
+           "WHERE r.demandeId = :demandeId AND r.statut IN :expectedStatuts")
     int compareAndSetStatut(@Param("demandeId") String demandeId,
-                            @Param("expectedStatut") String expectedStatut,
+                            @Param("expectedStatuts") Collection<String> expectedStatuts,
                             @Param("newStatut") String newStatut,
                             @Param("reference") String reference,
                             @Param("centreSource") String centreSource,
                             @Param("etaMinutes") Integer etaMinutes);
+
+    /**
+     * Status-only compare-and-set, used for pending → STOCK_INSUFFISANT_PARTOUT.
+     *
+     * A shortage answer may not overwrite a confirmation recorded by an
+     * overlapping call for the same demandeId, so the transition only applies
+     * while the row is still pending (R18).
+     *
+     * @return 1 when this caller won the transition, 0 when the row left pending
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE Reservation r " +
+           "SET r.statut = :newStatut, " +
+           "    r.updatedAt = CURRENT_TIMESTAMP " +
+           "WHERE r.demandeId = :demandeId AND r.statut IN :expectedStatuts")
+    int compareAndSetStatut(@Param("demandeId") String demandeId,
+                            @Param("expectedStatuts") Collection<String> expectedStatuts,
+                            @Param("newStatut") String newStatut);
 }

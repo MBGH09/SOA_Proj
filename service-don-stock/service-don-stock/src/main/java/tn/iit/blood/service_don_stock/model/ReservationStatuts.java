@@ -21,6 +21,19 @@ public final class ReservationStatuts {
     public static final Collection<String> EN_ATTENTE_VALUES =
             List.of(EN_ATTENTE_CONFIRMATION, LEGACY_A_CONFIRMER);
 
+    /**
+     * Statuses a successful CNTS answer may replace.
+     *
+     * Besides the pending statuses this includes STOCK_INSUFFISANT_PARTOUT: a
+     * concurrent call for the same demandeId can receive the shortage answer
+     * while this call receives the accepted answer (the CNTS persists accepted
+     * orders). The accepted answer is authoritative and must be able to replace
+     * that stale shortage mark, still exactly once (R18).
+     */
+    public static final Collection<String> CONFIRMABLE_VALUES =
+            List.of(EN_ATTENTE_CONFIRMATION, LEGACY_A_CONFIRMER,
+                    StatutReservation.STOCK_INSUFFISANT_PARTOUT.name());
+
     private ReservationStatuts() {}
 
     public static StatutReservation toProto(String statut) {

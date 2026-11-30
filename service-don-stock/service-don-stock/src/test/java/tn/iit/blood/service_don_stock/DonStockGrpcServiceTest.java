@@ -415,7 +415,7 @@ class DonStockGrpcServiceTest {
                 .thenReturn(Optional.of(lieu("lieu-clinique-sfax", false)));
         when(reservationRepo.save(any(Reservation.class))).thenAnswer(i -> i.getArgument(0));
         when(reservationRepo.compareAndSetStatut(
-                eq("d-central"), eq(ReservationStatuts.EN_ATTENTE_CONFIRMATION),
+                eq("d-central"), eq(ReservationStatuts.CONFIRMABLE_VALUES),
                 eq(StatutReservation.APPROVISIONNEMENT_COMMANDE.name()),
                 eq("REF-1"), eq("CRTS-SFAX"), eq(45)))
                 .thenReturn(1);
@@ -470,6 +470,11 @@ class DonStockGrpcServiceTest {
         when(lieuRepo.findById("lieu-clinique-sfax"))
                 .thenReturn(Optional.of(lieu("lieu-clinique-sfax", false)));
         when(reservationRepo.save(any(Reservation.class))).thenAnswer(i -> i.getArgument(0));
+        // No overlapping caller: the pending row is the one this call marks as shortage.
+        when(reservationRepo.compareAndSetStatut(
+                eq("d-short"), eq(ReservationStatuts.EN_ATTENTE_VALUES),
+                eq(StatutReservation.STOCK_INSUFFISANT_PARTOUT.name())))
+                .thenReturn(1);
         when(cntsClient.demanderApprovisionnement(
                 anyString(), anyString(), anyString(), anyString(),
                 anyInt(), anyString(), anyString()))
@@ -485,6 +490,51 @@ class DonStockGrpcServiceTest {
         verify(obs).onNext(cap.capture());
         verify(obs).onCompleted();
         assertThat(cap.getValue().getStatut()).isEqualTo(StatutReservation.STOCK_INSUFFISANT_PARTOUT);
+    }
+
+    @Test
+    void verifierEtReserver_shortageAfterConcurrentConfirmation_returnsStoredConfirmation() {
+        @SuppressWarnings("unchecked")
+        StreamObserver<VerifierEtReserverResponse> obs = mock(StreamObserver.class);
+
+        Reservation confirmed = new Reservation();
+        confirmed.setDemandeId("d-race-short");
+        confirmed.setStatut(StatutReservation.APPROVISIONNEMENT_COMMANDE.name());
+        confirmed.setReference("REF-WIN");
+        confirmed.setCentreSource("CRTS-SFAX");
+        confirmed.setEtaMinutes(45);
+
+        when(reservationRepo.findByDemandeId("d-race-short"))
+                .thenReturn(Optional.empty(), Optional.of(confirmed));
+        when(lieuRepo.findById("lieu-clinique-sfax"))
+                .thenReturn(Optional.of(lieu("lieu-clinique-sfax", false)));
+        when(reservationRepo.save(any(Reservation.class))).thenAnswer(i -> i.getArgument(0));
+        when(cntsClient.demanderApprovisionnement(
+                anyString(), anyString(), anyString(), anyString(),
+                anyInt(), anyString(), anyString()))
+                .thenThrow(new StockInsuffisantException("no stock anywhere"));
+        // The overlapping caller confirmed the demande first, so the shortage mark loses.
+        when(reservationRepo.compareAndSetStatut(
+                eq("d-race-short"), eq(ReservationStatuts.EN_ATTENTE_VALUES),
+                eq(StatutReservation.STOCK_INSUFFISANT_PARTOUT.name())))
+                .thenReturn(0);
+
+        service.verifierEtReserver(VerifierEtReserverRequest.newBuilder()
+                .setDemandeId("d-race-short").setLieuId("lieu-clinique-sfax")
+                .setGroupeSanguin(GroupeSanguin.A_POS).setComposant(Composant.CGR)
+                .setUrgence(Urgence.NORMALE).setQuantite(9).build(), obs);
+
+        ArgumentCaptor<VerifierEtReserverResponse> cap =
+                ArgumentCaptor.forClass(VerifierEtReserverResponse.class);
+        verify(obs).onNext(cap.capture());
+        verify(obs).onCompleted();
+        verify(obs, never()).onError(any());
+        // The accepted order wins over the stale shortage answer; no second transit increment.
+        assertThat(cap.getValue().getStatut()).isEqualTo(StatutReservation.APPROVISIONNEMENT_COMMANDE);
+        assertThat(cap.getValue().getReference()).isEqualTo("REF-WIN");
+        verify(reservationRepo, never()).compareAndSetStatut(
+                anyString(), any(), anyString(), anyString(), anyString(), anyInt());
+        verify(stockRepo, never()).findByKeyForUpdate(any(), any(), any());
     }
 
     @Test
@@ -670,7 +720,7 @@ class DonStockGrpcServiceTest {
                 anyInt(), anyString(), anyString())).thenReturn(soapResp);
         // The initial caller already flipped the row while the retry SOAP call ran.
         when(reservationRepo.compareAndSetStatut(
-                eq("d-race"), eq(ReservationStatuts.EN_ATTENTE_CONFIRMATION),
+                eq("d-race"), eq(ReservationStatuts.CONFIRMABLE_VALUES),
                 eq(StatutReservation.APPROVISIONNEMENT_COMMANDE.name()),
                 eq("REF-1"), eq("CRTS-SFAX"), eq(45)))
                 .thenReturn(0);
@@ -705,7 +755,7 @@ class DonStockGrpcServiceTest {
                 anyString(), anyString(), anyString(), anyString(),
                 anyInt(), anyString(), anyString())).thenReturn(soapResp);
         when(reservationRepo.compareAndSetStatut(
-                eq("d-retry"), eq(ReservationStatuts.EN_ATTENTE_CONFIRMATION),
+                eq("d-retry"), eq(ReservationStatuts.CONFIRMABLE_VALUES),
                 eq(StatutReservation.APPROVISIONNEMENT_COMMANDE.name()),
                 eq("REF-2"), eq("CNTS-TUNIS"), eq(90)))
                 .thenReturn(1);
@@ -718,6 +768,40 @@ class DonStockGrpcServiceTest {
 
         assertThat(stock.getEnTransit()).isEqualTo(3);
         verify(eventPublisher).publishEvent(any());
+    }
+
+    @Test
+    void retryConfirmerJob_shortageAfterConcurrentConfirmation_doesNotOverwrite() {
+        Reservation pending = new Reservation();
+        pending.setDemandeId("d-short-race");
+        pending.setLieuId("lieu-clinique-sfax");
+        pending.setGroupeSanguin("A_POS");
+        pending.setComposant("CGR");
+        pending.setQuantite(3);
+        pending.setStatut(ReservationStatuts.EN_ATTENTE_CONFIRMATION);
+
+        when(reservationRepo.findByStatutIn(any())).thenReturn(List.of(pending));
+        when(lieuRepo.findById("lieu-clinique-sfax"))
+                .thenReturn(Optional.of(lieu("lieu-clinique-sfax", false)));
+        when(cntsClient.demanderApprovisionnement(
+                anyString(), anyString(), anyString(), anyString(),
+                anyInt(), anyString(), anyString()))
+                .thenThrow(new StockInsuffisantException("no stock anywhere"));
+        // The initial caller already confirmed this demande while the retry call ran.
+        when(reservationRepo.compareAndSetStatut(
+                eq("d-short-race"), eq(ReservationStatuts.EN_ATTENTE_VALUES),
+                eq(StatutReservation.STOCK_INSUFFISANT_PARTOUT.name())))
+                .thenReturn(0);
+
+        retryJob().run();
+
+        // The pending → shortage transition may not overwrite the confirmation (R18).
+        verify(reservationRepo).compareAndSetStatut(
+                eq("d-short-race"), eq(ReservationStatuts.EN_ATTENTE_VALUES),
+                eq(StatutReservation.STOCK_INSUFFISANT_PARTOUT.name()));
+        verify(reservationRepo, never()).save(any());
+        verify(stockRepo, never()).findByKeyForUpdate(any(), any(), any());
+        verify(eventPublisher, never()).publishEvent(any());
     }
 
     private RetryConfirmerJob retryJob() {

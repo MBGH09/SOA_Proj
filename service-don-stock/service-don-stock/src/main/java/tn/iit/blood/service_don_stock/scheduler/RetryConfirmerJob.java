@@ -93,11 +93,21 @@ public class RetryConfirmerJob {
                         "NORMALE",   // urgence not stored on the reservation; use NORMALE for retries
                         r.getDemandeId());
             } catch (StockInsuffisantException e) {
-                txTemplate.executeWithoutResult(status -> {
-                    r.setStatut(StatutReservation.STOCK_INSUFFISANT_PARTOUT.name());
-                    reservationRepo.save(r);
-                });
-                log.warn("RetryConfirmerJob: stock insuffisant for demande {}", r.getDemandeId());
+                // A concurrent call for the same demandeId may have received the accepted
+                // answer (the CNTS persists accepted orders). Only record the shortage
+                // while the row is still pending, so it cannot overwrite a confirmation (R18).
+                boolean[] markedShortage = {false};
+                txTemplate.executeWithoutResult(status -> markedShortage[0] =
+                        reservationRepo.compareAndSetStatut(
+                                r.getDemandeId(),
+                                ReservationStatuts.EN_ATTENTE_VALUES,
+                                StatutReservation.STOCK_INSUFFISANT_PARTOUT.name()) == 1);
+                if (markedShortage[0]) {
+                    log.warn("RetryConfirmerJob: stock insuffisant for demande {}", r.getDemandeId());
+                } else {
+                    log.info("RetryConfirmerJob: demande {} was confirmed by a concurrent call; "
+                            + "keeping the confirmation instead of the shortage answer", r.getDemandeId());
+                }
                 continue;
             } catch (Exception e) {
                 // Still unavailable — will retry next cycle, status unchanged.
@@ -114,7 +124,7 @@ public class RetryConfirmerJob {
             txTemplate.executeWithoutResult(status -> {
                 claimed[0] = reservationRepo.compareAndSetStatut(
                         r.getDemandeId(),
-                        r.getStatut(),
+                        ReservationStatuts.CONFIRMABLE_VALUES,
                         StatutReservation.APPROVISIONNEMENT_COMMANDE.name(),
                         soapResp.getReference(),
                         soapResp.getCentreSource(),
@@ -133,8 +143,8 @@ public class RetryConfirmerJob {
             });
 
             if (!claimed[0]) {
-                log.info("RetryConfirmerJob: demande {} was already confirmed by the initial call, "
-                        + "skipping transit increment", r.getDemandeId());
+                log.info("RetryConfirmerJob: demande {} was already confirmed or delivered by a "
+                        + "concurrent call, skipping transit increment", r.getDemandeId());
                 continue;
             }
 
