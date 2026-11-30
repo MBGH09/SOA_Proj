@@ -11,8 +11,10 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import tn.iit.blood.donstock.v1.NiveauStockMessage;
 
 import java.io.IOException;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -61,8 +63,10 @@ public class StockBridgeService implements StockBridge {
     /** Cache : clé = "lieuId|groupeSanguin|composant", valeur = dernier message reçu. */
     private final Map<String, NiveauStockMessage> cache = new ConcurrentHashMap<>();
 
-    /** Clients SSE actuellement connectés. */
-    private final List<SseEmitter> emitters = new ArrayList<>();
+    /** Clients SSE actuellement connectés avec leurs filtres. */
+    private record EmitterEntry(SseEmitter emitter, String lieuId, String groupeSanguin) {}
+
+    private final List<EmitterEntry> emitters = new ArrayList<>();
 
     private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "stock-bridge-scheduler");
@@ -94,7 +98,7 @@ public class StockBridgeService implements StockBridge {
         streamOuvert.set(false);
         scheduler.shutdownNow();
         synchronized (emitters) {
-            emitters.forEach(SseEmitter::complete);
+            emitters.forEach(e -> e.emitter().complete());
             emitters.clear();
         }
     }
@@ -137,16 +141,18 @@ public class StockBridgeService implements StockBridge {
 
     /**
      * Crée un {@link SseEmitter} pour un client HTTP.
-     * Envoie d'abord le snapshot complet du cache, puis les changements en temps réel.
+     * Envoie d'abord le snapshot complet du cache filtré, puis les changements en temps réel.
      *
-     * @param lieuId filtre optionnel (null = tout)
+     * @param lieuId        filtre optionnel (null = tout)
+     * @param groupeSanguin filtre optionnel par groupe sanguin (null = tout)
      * @return l'émetteur SSE à retourner dans le contrôleur
      */
-    public SseEmitter souscrire(String lieuId) {
+    public SseEmitter souscrire(String lieuId, String groupeSanguin) {
         SseEmitter emitter = new SseEmitter(SSE_TIMEOUT_MS);
+        EmitterEntry entry = new EmitterEntry(emitter, lieuId, groupeSanguin);
 
         synchronized (emitters) {
-            emitters.add(emitter);
+            emitters.add(entry);
         }
 
         emitter.onCompletion(() -> retirer(emitter));
@@ -154,11 +160,11 @@ public class StockBridgeService implements StockBridge {
         emitter.onError(e -> retirer(emitter));
 
         // Snapshot initial du cache
-        List<NiveauStockMessage> snapshot = obtenirCache(lieuId);
+        List<NiveauStockMessage> snapshot = obtenirCache(lieuId, groupeSanguin);
         try {
             for (NiveauStockMessage msg : snapshot) {
                 emitter.send(SseEmitter.event()
-                        .name("stock")
+                        .name("niveau")
                         .data(niveauStockVersMap(msg)));
             }
         } catch (IOException e) {
@@ -207,49 +213,60 @@ public class StockBridgeService implements StockBridge {
     // Helpers privés
     // -------------------------------------------------------------------------
 
-    private List<NiveauStockMessage> obtenirCache(String lieuId) {
+    private List<NiveauStockMessage> obtenirCache(String lieuId, String groupeSanguin) {
         return cache.values().stream()
                 .filter(msg -> lieuId == null || lieuId.isBlank() || lieuId.equals(msg.getLieuId()))
+                .filter(msg -> groupeSanguin == null || groupeSanguin.isBlank()
+                        || groupeSanguin.equalsIgnoreCase(msg.getGroupeSanguin().name()))
                 .toList();
     }
 
     private void diffuserAuxClients(NiveauStockMessage msg) {
-        List<SseEmitter> morts = new ArrayList<>();
+        List<EmitterEntry> mortes = new ArrayList<>();
         synchronized (emitters) {
-            for (SseEmitter emitter : emitters) {
+            for (EmitterEntry entry : emitters) {
+                // Appliquer les filtres propres à chaque abonné SSE
+                if (entry.lieuId() != null && !entry.lieuId().isBlank()
+                        && !entry.lieuId().equals(msg.getLieuId())) {
+                    continue;
+                }
+                if (entry.groupeSanguin() != null && !entry.groupeSanguin().isBlank()
+                        && !entry.groupeSanguin().equalsIgnoreCase(msg.getGroupeSanguin().name())) {
+                    continue;
+                }
                 try {
-                    emitter.send(SseEmitter.event()
-                            .name("stock")
+                    entry.emitter().send(SseEmitter.event()
+                            .name("niveau")
                             .data(niveauStockVersMap(msg)));
                 } catch (IOException e) {
-                    morts.add(emitter);
+                    mortes.add(entry);
                 }
             }
-            emitters.removeAll(morts);
+            emitters.removeAll(mortes);
         }
-        if (!morts.isEmpty()) {
-            log.debug("{} client(s) SSE déconnecté(s) retiré(s)", morts.size());
+        if (!mortes.isEmpty()) {
+            log.debug("{} client(s) SSE déconnecté(s) retiré(s)", mortes.size());
         }
     }
 
     private void envoyerKeepalive() {
-        List<SseEmitter> morts = new ArrayList<>();
+        List<EmitterEntry> mortes = new ArrayList<>();
         synchronized (emitters) {
-            for (SseEmitter emitter : emitters) {
+            for (EmitterEntry entry : emitters) {
                 try {
                     // Un commentaire SSE (ligne commençant par ":") maintient la connexion
-                    emitter.send(SseEmitter.event().comment("keepalive"));
+                    entry.emitter().send(SseEmitter.event().comment("keepalive"));
                 } catch (IOException e) {
-                    morts.add(emitter);
+                    mortes.add(entry);
                 }
             }
-            emitters.removeAll(morts);
+            emitters.removeAll(mortes);
         }
     }
 
     private void retirer(SseEmitter emitter) {
         synchronized (emitters) {
-            emitters.remove(emitter);
+            emitters.removeIf(e -> e.emitter() == emitter);
         }
     }
 
@@ -259,18 +276,24 @@ public class StockBridgeService implements StockBridge {
 
     /**
      * Convertit un {@link NiveauStockMessage} proto en {@code Map<String, Object>}
-     * sérialisable en JSON par Jackson sans dépendance à protobuf-java-util.
+     * dont les clés correspondent au schéma OpenAPI {@code NiveauStock} :
+     * {@code lieuId, groupeSanguin, composant, quantite, seuilAlerte, niveau, timestamp}.
+     * <p>
+     * Le proto ne transporte pas {@code seuilAlerte} ; on retourne {@code 0} en attendant
+     * que le service Don & Stock l'ajoute au message (évolution future du contrat).
+     * {@code timestamp} est l'instant de réception du message par ce pont.
+     * </p>
      */
     private Map<String, Object> niveauStockVersMap(NiveauStockMessage msg) {
-        return Map.of(
-                "lieuId",        msg.getLieuId(),
-                "lieuNom",       msg.getLieuNom(),
-                "groupeSanguin", msg.getGroupeSanguin().name(),
-                "composant",     msg.getComposant().name(),
-                "disponible",    msg.getDisponible(),
-                "reserve",       msg.getReserve(),
-                "enTransit",     msg.getEnTransit(),
-                "niveau",        msg.getNiveau().name()
-        );
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("lieuId",        msg.getLieuId());
+        map.put("lieuNom",       msg.getLieuNom());
+        map.put("groupeSanguin", msg.getGroupeSanguin().name());
+        map.put("composant",     msg.getComposant().name());
+        map.put("quantite",      msg.getDisponible());          // OpenAPI: quantite
+        map.put("seuilAlerte",   0);                            // proto ne le transporte pas encore
+        map.put("niveau",        msg.getNiveau().name());
+        map.put("timestamp",     Instant.now().toString());     // OpenAPI: timestamp ISO-8601
+        return map;
     }
 }

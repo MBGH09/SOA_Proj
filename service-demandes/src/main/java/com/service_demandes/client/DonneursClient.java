@@ -4,11 +4,9 @@ import com.service_demandes.config.DemandesRulesProperties;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.web.client.RestClientCustomizer;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
-import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 
 import java.time.Duration;
@@ -31,8 +29,14 @@ public class DonneursClient {
 
     public DonneursClient(DemandesRulesProperties props) {
         int timeoutMs = props.getGrpcDeadlineMs(); // réutilise la même valeur 2000 ms
+
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(Duration.ofMillis(timeoutMs));
+        factory.setReadTimeout(Duration.ofMillis(timeoutMs));
+
         this.http = RestClient.builder()
                 .baseUrl(props.getDonneursUrl())
+                .requestFactory(factory)
                 .requestInterceptor((req, body, exec) -> {
                     req.getHeaders().set("Accept", "application/json");
                     return exec.execute(req, body);

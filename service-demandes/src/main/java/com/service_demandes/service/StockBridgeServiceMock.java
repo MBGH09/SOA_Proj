@@ -8,7 +8,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executors;
@@ -37,7 +39,7 @@ public class StockBridgeServiceMock implements StockBridge {
         scheduler.scheduleAtFixedRate(this::envoyerMaj, 5, 5, TimeUnit.SECONDS);
     }
 
-    public SseEmitter souscrire(String lieuId) {
+    public SseEmitter souscrire(String lieuId, String groupeSanguin) {
         SseEmitter emitter = new SseEmitter(0L);
         synchronized (emitters) {
             emitters.add(emitter);
@@ -48,20 +50,20 @@ public class StockBridgeServiceMock implements StockBridge {
 
         // Snapshot initial
         try {
-            emitter.send(SseEmitter.event().name("stock").data(niveauFactice("CHU-1", "O_NEG", "CGR", 2, "BAS")));
-            emitter.send(SseEmitter.event().name("stock").data(niveauFactice("CHU-1", "A_POS", "CGR", 12, "MOYEN")));
+            emitter.send(SseEmitter.event().name("niveau").data(niveauFactice("CHU-1", "O_NEG", "CGR", 2, "BAS")));
+            emitter.send(SseEmitter.event().name("niveau").data(niveauFactice("CHU-1", "A_POS", "CGR", 12, "MOYEN")));
         } catch (IOException e) {
             retirer(emitter);
         }
         return emitter;
     }
 
-    public List<Map<String, Object>> obtenirNiveaux(String lieuId, String groupe) {
+    public List<Map<String, Object>> obtenirNiveaux(String lieuId, String groupeSanguin) {
         return List.of(
-                niveauFactice("CHU-1", "O_NEG",  "CGR",        2, "BAS"),
-                niveauFactice("CHU-1", "A_POS",  "CGR",       12, "MOYEN"),
-                niveauFactice("CHU-1", "B_POS",  "PLASMA",    20, "HAUT"),
-                niveauFactice("CRTS-1","O_POS",  "PLAQUETTES", 5, "MOYEN")
+                niveauFactice("CHU-1",  "O_NEG",  "CGR",        2, "BAS"),
+                niveauFactice("CHU-1",  "A_POS",  "CGR",       12, "MOYEN"),
+                niveauFactice("CHU-1",  "B_POS",  "PLASMA",    20, "HAUT"),
+                niveauFactice("CRTS-1", "O_POS",  "PLAQUETTES", 5, "MOYEN")
         );
     }
 
@@ -74,7 +76,7 @@ public class StockBridgeServiceMock implements StockBridge {
         synchronized (emitters) {
             for (SseEmitter e : emitters) {
                 try {
-                    e.send(SseEmitter.event().name("stock").data(msg));
+                    e.send(SseEmitter.event().name("niveau").data(msg));
                 } catch (IOException ex) {
                     morts.add(e);
                 }
@@ -88,16 +90,16 @@ public class StockBridgeServiceMock implements StockBridge {
     }
 
     private Map<String, Object> niveauFactice(String lieu, String groupe, String composant,
-                                               int disponible, String niveau) {
-        return Map.of(
-                "lieuId",        lieu,
-                "lieuNom",       "Mock " + lieu,
-                "groupeSanguin", groupe,
-                "composant",     composant,
-                "disponible",    disponible,
-                "reserve",       0,
-                "enTransit",     0,
-                "niveau",        niveau
-        );
+                                               int quantite, String niveau) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("lieuId",        lieu);
+        map.put("lieuNom",       "Mock " + lieu);
+        map.put("groupeSanguin", groupe);
+        map.put("composant",     composant);
+        map.put("quantite",      quantite);
+        map.put("seuilAlerte",   0);
+        map.put("niveau",        niveau);
+        map.put("timestamp",     Instant.now().toString());
+        return map;
     }
 }

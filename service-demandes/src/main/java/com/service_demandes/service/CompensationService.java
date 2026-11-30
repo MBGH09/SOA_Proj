@@ -88,9 +88,15 @@ public class CompensationService {
         // --- Appel 4 optionnel : vérifier la validité du certificat dans service-donneurs ---
         verifierCertificatDonneurs(numero);
 
-        // --- Sauvegarder la compensation ---
+        // --- Sauvegarder la compensation et mettre à jour le compteur sous verrou ---
+        // On acquiert un verrou pessimiste en écriture sur la demande AVANT d'insérer la
+        // compensation : deux requêtes concurrentes pour le même demandeId se sérialisent ici,
+        // ce qui garantit que countByDemandeId reflète toutes les insertions commitées.
+        Demande demandeLocked = demandes.findByIdVerrouillee(demandeId)
+                .orElseThrow(() -> new RessourceIntrouvableException("Demande introuvable : " + demandeId));
+
         Compensation compensation = Compensation.builder()
-                .demande(demande)
+                .demande(demandeLocked)
                 .numeroCertificat(numero)
                 .build();
 
@@ -102,13 +108,13 @@ public class CompensationService {
                     "Le numéro de certificat " + numero + " a déjà été enregistré (contrainte R26)");
         }
 
-        // --- Incrémenter le compteur sur la demande ---
+        // Recompter APRÈS l'insert et sous le même verrou : le count est fiable
         long total = compensations.countByDemandeId(demandeId);
-        demande.setCompensationRecue((int) total);
-        demandes.save(demande);
+        demandeLocked.setCompensationRecue((int) total);
+        demandes.save(demandeLocked);
 
         log.info("Compensation enregistrée : demande={} certificat={} total={}/{}",
-                demandeId, numero, demande.getCompensationRecue(), demande.getCompensationDemandee());
+                demandeId, numero, demandeLocked.getCompensationRecue(), demandeLocked.getCompensationDemandee());
 
         return compensation;
     }

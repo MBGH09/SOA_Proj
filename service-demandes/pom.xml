@@ -19,7 +19,7 @@
 
     <properties>
         <java.version>21</java.version>
-        <springdoc.version>2.6.0</springdoc.version>
+        <springdoc.version>2.8.9</springdoc.version>
         <!-- gRPC officiel Spring (compatible Boot 4.x) -->
         <spring-grpc.version>1.1.1</spring-grpc.version>
         <grpc.version>1.73.0</grpc.version>
@@ -107,7 +107,7 @@
         <!-- ===== Resilience4j ===== -->
         <dependency>
             <groupId>io.github.resilience4j</groupId>
-            <artifactId>resilience4j-spring-boot3</artifactId>
+            <artifactId>resilience4j-spring-boot4</artifactId>
             <version>${resilience4j.version}</version>
         </dependency>
 

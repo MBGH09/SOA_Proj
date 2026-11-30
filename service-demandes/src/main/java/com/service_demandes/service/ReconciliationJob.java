@@ -49,17 +49,20 @@ public class ReconciliationJob {
     private final DonStockClient donStock;
     private final DemandeService demandeService;
     private final AppelDonService appelDonService;
+    private final StockBridge stockBridge;
     private final TransactionTemplate transaction;
 
     public ReconciliationJob(DemandeRepository demandes,
                              DonStockClient donStock,
                              DemandeService demandeService,
                              AppelDonService appelDonService,
+                             StockBridge stockBridge,
                              TransactionTemplate transaction) {
         this.demandes = demandes;
         this.donStock = donStock;
         this.demandeService = demandeService;
         this.appelDonService = appelDonService;
+        this.stockBridge = stockBridge;
         this.transaction = transaction;
     }
 
@@ -199,9 +202,46 @@ public class ReconciliationJob {
                 log.info("Demande {} passée en SATISFAITE par le job de réconciliation", d.getId());
 
                 // Fermer les appels publics ouverts pour ce groupe + composant si le stock est revenu
-                appelDonService.fermerAutomatiquement(d.getGroupeSanguin(), d.getComposant());
+                // On vérifie d'abord que le stock est au-dessus du seuil d'alerte avant de fermer
+                fermerAppelsSiStockSuffisant(d.getGroupeSanguin(), d.getComposant());
             });
             return null;
         });
+    }
+
+    /**
+     * Ferme les appels publics pour un groupe/composant donné SI le stock actuel
+     * est suffisant (niveau MOYEN ou HAUT). Cela évite de fermer un appel alors que
+     * le stock reste bas et qu'une autre demande en pénurie pourrait survenir immédiatement.
+     */
+    private void fermerAppelsSiStockSuffisant(
+            com.service_demandes.entity.GroupeSanguin groupe,
+            com.service_demandes.entity.Composant composant) {
+
+        try {
+            // Consulter le niveau actuel du stock pour ce groupe/composant
+            List<Map<String, Object>> niveaux = stockBridge.obtenirNiveaux(null, groupe.name());
+
+            boolean stockSuffisant = niveaux.stream()
+                    .filter(n -> groupe.name().equals(n.get("groupeSanguin")))
+                    .filter(n -> composant.name().equals(n.get("composant")))
+                    .anyMatch(n -> {
+                        String niveau = (String) n.get("niveau");
+                        return "MOYEN".equals(niveau) || "HAUT".equals(niveau);
+                    });
+
+            if (stockSuffisant) {
+                log.info("Stock {} / {} revenu à un niveau suffisant — fermeture des appels publics",
+                        groupe, composant);
+                appelDonService.fermerAutomatiquement(groupe, composant);
+            } else {
+                log.debug("Stock {} / {} toujours BAS — appels publics maintenus ouverts",
+                        groupe, composant);
+            }
+        } catch (Exception e) {
+            // Si le stock bridge est indisponible, on ne ferme pas les appels par prudence
+            log.warn("Impossible de vérifier le niveau de stock pour {} / {} : {} — appels maintenus ouverts",
+                    groupe, composant, e.getMessage());
+        }
     }
 }

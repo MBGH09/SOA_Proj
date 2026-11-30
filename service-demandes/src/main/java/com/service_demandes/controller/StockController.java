@@ -69,8 +69,8 @@ public class StockController {
     @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
     public List<Map<String, Object>> niveaux(
             @RequestParam(required = false) String lieuId,
-            @RequestParam(required = false) String groupe) {
-        return bridge.obtenirNiveaux(lieuId, groupe);
+            @RequestParam(required = false) String groupeSanguin) {
+        return bridge.obtenirNiveaux(lieuId, groupeSanguin);
     }
 
     // -------------------------------------------------------------------------
@@ -86,7 +86,7 @@ public class StockController {
      * <p>Le client doit utiliser l'API {@code EventSource} :
      * <pre>
      * const es = new EventSource('/api/v1/stock/niveaux/flux');
-     * es.addEventListener('stock', e => {
+     * es.addEventListener('niveau', e => {
      *   const niveau = JSON.parse(e.data);
      *   // mettre à jour la jauge correspondante
      * });
@@ -95,7 +95,9 @@ public class StockController {
      * </p>
      */
     @GetMapping(value = "/flux", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public SseEmitter flux(@RequestParam(required = false) String lieuId) {
-        return bridge.souscrire(lieuId);
+    public SseEmitter flux(
+            @RequestParam(required = false) String lieuId,
+            @RequestParam(required = false) String groupeSanguin) {
+        return bridge.souscrire(lieuId, groupeSanguin);
     }
 }
