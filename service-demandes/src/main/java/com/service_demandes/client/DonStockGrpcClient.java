@@ -63,6 +63,14 @@ public class DonStockGrpcClient implements DonStockClient {
     @PostConstruct
     void initialiser() {
         String target = props.getDonStockGrpcTarget();
+        
+        // Conversion de static:// vers dns:/// pour compatibilité avec le resolver par défaut
+        // de gRPC Java (pas de dépendance net.devh dans ce service)
+        if (target.startsWith("static://")) {
+            target = "dns:///" + target.substring("static://".length());
+            log.info("Target converti de static:// vers dns:/// pour résolution DNS native");
+        }
+        
         log.info("Connexion gRPC Don & Stock → {}", target);
         channel = ManagedChannelBuilder.forTarget(target)
                 .usePlaintext()
@@ -152,15 +160,24 @@ public class DonStockGrpcClient implements DonStockClient {
     }
 
     // -------------------------------------------------------------------------
-    // LibererReservation — pas de disjoncteur, best-effort
+    // LibererReservation — best-effort notification à Don & Stock
     // -------------------------------------------------------------------------
 
     @Override
     public void libererReservation(UUID demandeId, String reference) {
-        // Le proto ne définit pas d'opération de libération explicite ;
-        // l'annulation de la demande dans service-don-stock se fait côté Don & Stock
-        // via sa propre logique de nettoyage. On trace simplement ici.
-        log.info("Libération best-effort de la réservation {} pour demande {}", reference, demandeId);
+        // Le proto donstock.v1 ne définit pas de RPC AnnulerReservation dédiée (gap).
+        // En attendant l'ajout de cette RPC, on appelle ConsulterReservation en best-effort
+        // pour s'assurer que Don & Stock a bien enregistré la demande et peut gérer son cycle
+        // de vie (libération des unités réservées via un job de nettoyage côté Don & Stock).
+        // Si la consultation échoue, on trace mais on ne bloque pas l'annulation côté Demandes.
+        try {
+            consulterReservation(demandeId);
+            log.info("Consultation best-effort réussie pour demande {} (référence {})", demandeId, reference);
+        } catch (Exception e) {
+            log.warn("Échec de la consultation best-effort pour demande {} lors de la libération : {}",
+                    demandeId, e.getMessage());
+        }
+        log.info("Libération marquée côté Demandes pour réservation {} (demande {})", reference, demandeId);
     }
 
     // -------------------------------------------------------------------------

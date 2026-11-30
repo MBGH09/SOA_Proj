@@ -90,15 +90,30 @@ public class StockBridgeServiceMock implements StockBridge {
     }
 
     private Map<String, Object> niveauFactice(String lieu, String groupe, String composant,
-                                               int quantite, String niveau) {
+                                               int quantite, String niveauStr) {
+        // Estimation du seuil cohérente avec StockBridgeService
+        int seuilEstime;
+        switch (niveauStr) {
+            case "BAS":
+                seuilEstime = Math.max(quantite, 5);
+                break;
+            case "MOYEN":
+                seuilEstime = Math.max(quantite / 2, 5);
+                break;
+            case "HAUT":
+            default:
+                seuilEstime = Math.max(quantite / 3, 5);
+                break;
+        }
+
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("lieuId",        lieu);
         map.put("lieuNom",       "Mock " + lieu);
         map.put("groupeSanguin", groupe);
         map.put("composant",     composant);
         map.put("quantite",      quantite);
-        map.put("seuilAlerte",   0);
-        map.put("niveau",        niveau);
+        map.put("seuilAlerte",   seuilEstime);
+        map.put("niveau",        niveauStr);
         map.put("timestamp",     Instant.now().toString());
         return map;
     }

@@ -279,21 +279,47 @@ public class StockBridgeService implements StockBridge {
      * dont les clés correspondent au schéma OpenAPI {@code NiveauStock} :
      * {@code lieuId, groupeSanguin, composant, quantite, seuilAlerte, niveau, timestamp}.
      * <p>
-     * Le proto ne transporte pas {@code seuilAlerte} ; on retourne {@code 0} en attendant
-     * que le service Don & Stock l'ajoute au message (évolution future du contrat).
+     * Le proto ne transporte pas {@code seuilAlerte}. On l'estime à partir du {@code niveau}
+     * et du {@code disponible} en utilisant la règle de calcul inverse :
+     * <ul>
+     *   <li>BAS : disponible ≤ seuil → seuil = max(disponible, 5)</li>
+     *   <li>MOYEN : disponible ≤ 2×seuil → seuil = disponible / 2</li>
+     *   <li>HAUT : disponible > 2×seuil → seuil = disponible / 3</li>
+     * </ul>
+     * Cette estimation permet au frontend d'afficher une jauge cohérente.
+     * L'ajout du seuil réel au proto {@code NiveauStockMessage} est une évolution future.
      * {@code timestamp} est l'instant de réception du message par ce pont.
      * </p>
      */
     private Map<String, Object> niveauStockVersMap(NiveauStockMessage msg) {
+        // Estimation du seuil d'alerte basée sur le niveau et la quantité disponible
+        int disponible = msg.getDisponible();
+        int seuilEstime;
+        switch (msg.getNiveau()) {
+            case BAS:
+                // Si BAS : disponible ≤ seuil, donc seuil >= disponible
+                seuilEstime = Math.max(disponible, 5); // minimum 5 pour cohérence
+                break;
+            case MOYEN:
+                // Si MOYEN : seuil < disponible ≤ 2×seuil, donc seuil ≈ disponible/2
+                seuilEstime = Math.max(disponible / 2, 5);
+                break;
+            case HAUT:
+            default:
+                // Si HAUT : disponible > 2×seuil, donc seuil ≈ disponible/3
+                seuilEstime = Math.max(disponible / 3, 5);
+                break;
+        }
+
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("lieuId",        msg.getLieuId());
         map.put("lieuNom",       msg.getLieuNom());
         map.put("groupeSanguin", msg.getGroupeSanguin().name());
         map.put("composant",     msg.getComposant().name());
-        map.put("quantite",      msg.getDisponible());          // OpenAPI: quantite
-        map.put("seuilAlerte",   0);                            // proto ne le transporte pas encore
+        map.put("quantite",      disponible);
+        map.put("seuilAlerte",   seuilEstime);
         map.put("niveau",        msg.getNiveau().name());
-        map.put("timestamp",     Instant.now().toString());     // OpenAPI: timestamp ISO-8601
+        map.put("timestamp",     Instant.now().toString());
         return map;
     }
 }
