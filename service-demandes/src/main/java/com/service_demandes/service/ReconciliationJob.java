@@ -83,16 +83,19 @@ public class ReconciliationJob {
         log.info("Réconciliation : {} demande(s) à traiter", aReconcilier.size());
 
         for (Demande demande : aReconcilier) {
-            // Ignorer les demandes dont la réservation gRPC est actuellement en vol
-            if (demandeService.getReservationsEnCours().contains(demande.getId())) {
+            if (!demandeService.commencerReservation(demande.getId())) {
                 log.debug("Demande {} en cours de réservation — ignorée", demande.getId());
                 continue;
             }
             try {
-                traiterUne(demande);
+                if (demandeService.estReconciliable(demande.getId())) {
+                    traiterUne(demande);
+                }
             } catch (Exception e) {
                 // On ne laisse pas une erreur sur une demande bloquer les suivantes
                 log.warn("Erreur lors de la réconciliation de la demande {} : {}", demande.getId(), e.getMessage());
+            } finally {
+                demandeService.terminerReservation(demande.getId());
             }
         }
     }
@@ -102,6 +105,12 @@ public class ReconciliationJob {
     // -------------------------------------------------------------------------
 
     private void traiterUne(Demande demande) {
+        // Ne pas traiter les demandes déjà terminées (annulées ou satisfaites)
+        if (demande.getStatut() == StatutDemande.ANNULEE || demande.getStatut() == StatutDemande.SATISFAITE) {
+            log.debug("Demande {} déjà terminée ({}), réconciliation ignorée", demande.getId(), demande.getStatut());
+            return;
+        }
+
         Optional<ConsultationResultat> optResultat;
         try {
             optResultat = donStock.consulterReservation(demande.getId());
@@ -145,7 +154,7 @@ public class ReconciliationJob {
                     transaction.execute(tx -> {
                         demandes.findByIdVerrouillee(demande.getId()).ifPresent(d -> {
                             d.setStatut(StatutDemande.EN_PENURIE);
-                            demandes.save(d);
+                        demandes.save(d);
                             appelDonService.ouvrirOuReutiliser(d);
                         });
                         return null;
@@ -176,8 +185,8 @@ public class ReconciliationJob {
             return;
         }
 
-        transaction.execute(tx -> {
-            demandeService.appliquerResultat(demande.getId(), resultat);
+        transaction.execute(ignoree -> {
+            demandeService.appliquerResultatReservation(demande.getId(), resultat);
             return null;
         });
     }
@@ -197,6 +206,23 @@ public class ReconciliationJob {
                     log.info("Demande {} annulée — transition SATISFAITE ignorée", d.getId());
                     return;
                 }
+
+                // Récupérer la référence d'approvisionnement si elle manque encore (R18)
+                if (d.getReferenceApprovisionnement() == null) {
+                    try {
+                        Optional<ConsultationResultat> optConsultation = donStock.consulterReservation(d.getId());
+                        if (optConsultation.isPresent() && optConsultation.get().reference() != null) {
+                            d.setReferenceApprovisionnement(optConsultation.get().reference());
+                            log.debug("Référence d'approvisionnement persistée pour demande {} : {}",
+                                    d.getId(), d.getReferenceApprovisionnement());
+                        }
+                    } catch (DonStockIndisponibleException e) {
+                        log.warn("Impossible de récupérer la référence d'approvisionnement pour demande {} : Don & Stock indisponible",
+                                d.getId());
+                        // On continue la transition vers SATISFAITE même sans référence
+                    }
+                }
+
                 d.setStatut(StatutDemande.SATISFAITE);
                 demandes.save(d);
                 log.info("Demande {} passée en SATISFAITE par le job de réconciliation", d.getId());
@@ -204,6 +230,9 @@ public class ReconciliationJob {
                 // Fermer les appels publics ouverts pour ce groupe + composant si le stock est revenu
                 // On vérifie d'abord que le stock est au-dessus du seuil d'alerte avant de fermer
                 fermerAppelsSiStockSuffisant(d.getGroupeSanguin(), d.getComposant());
+                // Fermer les appels publics ouverts pour ce groupe + composant UNIQUEMENT
+                // si le stock est revenu au-dessus du seuil (évite de fermer prématurément)
+                appelDonService.fermerAppelsSiStockRecupere(d.getGroupeSanguin(), d.getComposant());
             });
             return null;
         });

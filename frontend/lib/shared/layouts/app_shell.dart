@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/theme/tokens/color_tokens.dart';
 import '../../app/theme/tokens/spacing_tokens.dart';
+import '../../core/config/app_config.dart';
 import '../../core/constants/app_role.dart';
 import '../../core/session/session_providers.dart';
+import '../layouts/account_menu.dart';
 import '../layouts/app_top_bar.dart';
 import '../layouts/role_switcher.dart';
 import '../navigation/app_navigation_rail.dart';
@@ -36,8 +38,10 @@ class _AppShellState extends ConsumerState<AppShell> {
   }
 
   /// Keeps the session in step with the route, so a deep link shows the right
-  /// role in the AppBar switcher.
+  /// role in the AppBar switcher. Live sessions take their role from the token
+  /// instead, and the router already restricts the routes they may open.
   void _syncRole() {
+    if (!AppConfig.useMocks) return;
     final role = roleFromLocation(widget.location);
     if (ref.read(activeRoleProvider) == role) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -51,6 +55,9 @@ class _AppShellState extends ConsumerState<AppShell> {
   Widget build(BuildContext context) {
     final role = roleFromLocation(widget.location);
     final wide = MediaQuery.sizeOf(context).width >= AppBreakpoints.wide;
+    final trailing = AppConfig.useMocks
+        ? const RoleSwitcher()
+        : const AccountMenu();
 
     if (wide) {
       return Scaffold(
@@ -61,7 +68,7 @@ class _AppShellState extends ConsumerState<AppShell> {
             Expanded(
               child: Column(
                 children: [
-                  const AppTopBar(trailing: RoleSwitcher()),
+                  AppTopBar(trailing: trailing),
                   Expanded(child: widget.child),
                 ],
               ),
@@ -77,7 +84,7 @@ class _AppShellState extends ConsumerState<AppShell> {
         bottom: false,
         child: Column(
           children: [
-            const AppTopBar(trailing: RoleSwitcher(), compact: true),
+            AppTopBar(trailing: trailing, compact: true),
             Expanded(child: widget.child),
             MobileNavBar(role: role, location: widget.location),
           ],

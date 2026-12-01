@@ -27,8 +27,9 @@ import java.time.LocalDate;
  *   CertificatRefuseFault      → CertificatRefuseException     (never retried)
  *
  * Faults are caught before Resilience4j can retry them: they extend
- * RuntimeException but are excluded from the retry via
- * resilience4j.retry.instances.cnts.ignore-exceptions in application.properties.
+ * RuntimeException but are excluded from both the retry and the circuit breaker
+ * via resilience4j.*.instances.cnts.ignore-exceptions in application.properties.
+ * A business answer from a healthy CNTS must never open the breaker.
  */
 @Component
 public class CntsWebServiceClient {

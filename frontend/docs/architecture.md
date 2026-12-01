@@ -7,8 +7,9 @@
 - **Design is frozen.** The 28 FigCraft screen frames are the visual contract; `docs/tokens.md`
   is the token contract. Do not invent styles.
 - **Two form factors.** Web 1440 × 900 and mobile 390 × 844, same widgets.
-- **Four roles, no sign-in.** Donor / Centre / Hospital / Admin, switched from the AppBar.
-  Real authentication comes later; the switcher is the demo control.
+- **Four roles.** Mock mode switches them from the AppBar; live mode (`USE_MOCKS=false`)
+  signs in at `/login`, keeps the Gateway JWT in memory and locks each token to its own area
+  (admin excepted).
 
 ## 2. Layers
 
@@ -92,6 +93,28 @@ uses it (this is the design's "plain-language" rule in code).
   `certificats/{numero}`, `demandes` (+ `compensations`), `appels`, `stock/niveaux`
   (+ `stock/niveaux/flux` later via SSE).
 
+**Gateway layer (S1-02/S1-10)**
+
+```
+core/config/app_config.dart      USE_MOCKS + API_BASE_URL + timeouts
+core/network/api_client.dart     Dio, bearer token, timeout, error JSON -> ApiError
+core/network/network_providers   one shared ApiClient
+core/session/donor_session.dart  the donorId assigned by POST /donneurs
+data/remote/donneurs_api.dart    the contract paths of service-donneurs
+data/remote/live_*.dart          contract JSON -> app models
+```
+
+- Every provider chooses its implementation from `AppConfig.useMocks`; a screen
+  never imports `dio`.
+- Live today: donor registration + eligibility, booking, hospital requests,
+  stock reads, certificate verification/PDF route and contract-supported visit
+  mutations. Contract gaps return 501 instead of falling back to fixtures:
+  donor certificate listing, CIN lookup, centre agenda/board, absence marking,
+  threshold writes, and identity needed to bind a certificate to `donId`.
+  Deferral creation also needs a donor-id lookup, while the current visit
+  reception UI and `POST /dons` contract have different payload timing. These
+  gaps are documented in `docs/progress.md` (S1-10, contract-first).
+
 ## 6. Theming
 
 `app/theme/tokens/` holds the values from `docs/tokens.md` as Dart constants; `app_theme.dart`
@@ -139,7 +162,8 @@ Never branch on device type; branch on width.
 
 ## 10. Open decisions
 
-- Auth: no sign-in screen now; when Student 2 exposes the token endpoint, add an in-memory
-  token + 401 redirect and hide staff data from donors.
+- Auth: `/login` calls `POST /api/v1/auth/login`, keeps the JWT in memory for the session,
+  reads the `role` claim and hides the role switcher. An expired token currently surfaces as
+  an error; automatic re-login on 401 is still open.
 - Live stock: polling first (`GET /stock/niveaux` every 5 s), then SSE when the gateway is ready.
 - PDF certificates: `printing`/`pdf` package later; not part of the visual scope.

@@ -37,11 +37,6 @@ public class DonStockClientMock implements DonStockClient {
     }
 
     @Override
-    public void libererReservation(UUID demandeId, String reference) {
-        // Pas d'état persistant dans le mock.
-    }
-
-    @Override
     public Optional<ConsultationResultat> consulterReservation(UUID demandeId) {
         String demandeIdStr = demandeId.toString();
         return switch (mode) {

@@ -70,6 +70,25 @@ public class StockBridgeService implements StockBridge {
     private record EmitterEntry(SseEmitter emitter, String lieuId, String groupeSanguin) {}
 
     private final List<EmitterEntry> emitters = new ArrayList<>();
+    /** Cache : clé = "lieuId|groupeSanguin|composant", valeur = dernier message reçu avec son horodatage. */
+    private final Map<String, NiveauStockMessage> cache = new ConcurrentHashMap<>();
+
+    /**
+     * Horodatage de la dernière réception de chaque entrée du cache.
+     * Clé identique à {@link #cache}.  Stocké séparément car {@link NiveauStockMessage}
+     * ne porte pas de champ timestamp dans le proto.
+     */
+    private final Map<String, java.time.Instant> cacheTimestamps = new ConcurrentHashMap<>();
+
+    /**
+     * Entrée dans le registre SSE : couple (emitter, filtre lieuId optionnel).
+     * Conserver le filtre ici permet de l'appliquer lors des diffusions live
+     * et pas seulement lors de l'envoi du snapshot initial (#3).
+     */
+    private record AbonneSse(SseEmitter emitter, String lieuId) {}
+
+    /** Clients SSE actuellement connectés avec leur filtre. */
+    private final List<AbonneSse> abonnes = new ArrayList<>();
 
     private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "stock-bridge-scheduler");
@@ -103,6 +122,9 @@ public class StockBridgeService implements StockBridge {
         synchronized (emitters) {
             emitters.forEach(e -> e.emitter().complete());
             emitters.clear();
+        synchronized (abonnes) {
+            abonnes.forEach(a -> a.emitter().complete());
+            abonnes.clear();
         }
     }
 
@@ -113,8 +135,8 @@ public class StockBridgeService implements StockBridge {
     private void connecterStream() {
         log.info("Connexion au stream gRPC SuivreNiveauxStock (backoff={}ms)", backoffMs);
         streamOuvert.set(true);
-        grpcClient.ouvrirStream(
-                null,                     // pas de filtre lieuId → snapshot complet
+        grpcClient.ouvrirStreamNiveauxStock(
+                null,              // pas de filtre → snapshot complet de tous les lieux
                 this::surMessage,
                 this::surErreurStream);
     }
@@ -123,6 +145,12 @@ public class StockBridgeService implements StockBridge {
         String cle = cle(msg);
         Instant maintenant = Instant.now();
         cache.put(cle, new CachedMessage(msg, maintenant));
+        cache.put(cle, msg);
+        // Enregistrer l'horodatage de réception du message gRPC.
+        // C'est cet instant qui sera émis comme "timestamp" dans REST et SSE,
+        // et non Instant.now() au moment de la sérialisation qui remplacerait
+        // l'horodatage réel par l'heure de lecture (stale cache issue).
+        cacheTimestamps.put(cle, java.time.Instant.now());
         backoffMs = BACKOFF_MIN_MS;   // reset backoff après un message réussi
         diffuserAuxClients(msg, maintenant);
     }
@@ -170,10 +198,32 @@ public class StockBridgeService implements StockBridge {
                 emitter.send(SseEmitter.event()
                         .name("niveau")
                         .data(niveauStockVersMap(cached.message(), cached.timestamp())));
+        AbonneSse abonne = new AbonneSse(emitter, lieuId);
+
+        // Fix #2 : enregistrer l'abonné ET envoyer le snapshot sous le même verrou.
+        // Sans ce verrou, une mise à jour live peut arriver entre l'ajout dans abonnes
+        // et l'envoi du snapshot, et le client reçoit l'update avant les données
+        // initiales, laissant des lignes obsolètes sur le dashboard.
+        synchronized (abonnes) {
+            abonnes.add(abonne);
+
+            // Snapshot initial du cache (filtré) envoyé sous le verrou
+            List<NiveauStockMessage> snapshot = obtenirCache(lieuId);
+            try {
+                for (NiveauStockMessage msg : snapshot) {
+                    emitter.send(SseEmitter.event()
+                            .name("niveau")
+                            .data(niveauStockVersMap(msg)));
+                }
+            } catch (IOException e) {
+                abonnes.remove(abonne);
+                return emitter;
             }
-        } catch (IOException e) {
-            retirer(emitter);
         }
+
+        emitter.onCompletion(() -> retirerAbonne(abonne));
+        emitter.onTimeout(() -> retirerAbonne(abonne));
+        emitter.onError(e -> retirerAbonne(abonne));
 
         return emitter;
     }
@@ -191,6 +241,19 @@ public class StockBridgeService implements StockBridge {
      * @throws ServiceIndisponibleException si le cache est vide et le stream est down
      */
     public List<Map<String, Object>> obtenirNiveaux(String lieuId, String groupeStr) {
+        // R10 : valider groupeStr AVANT le check de disponibilité du cache.
+        // Si la validation vient après, un cache vide + stream down retourne 503
+        // pour un paramètre invalide au lieu de 400, masquant l'erreur client.
+        if (groupeStr != null && !groupeStr.isBlank()) {
+            try {
+                com.service_demandes.entity.GroupeSanguin.valueOf(groupeStr.toUpperCase());
+            } catch (IllegalArgumentException e) {
+                throw new com.service_demandes.exception.RequeteInvalideException(
+                        "Groupe sanguin inconnu : '" + groupeStr
+                        + "'. Valeurs acceptées : A_POS, A_NEG, B_POS, B_NEG, AB_POS, AB_NEG, O_POS, O_NEG");
+            }
+        }
+
         if (cache.isEmpty() && !streamOuvert.get()) {
             throw new ServiceIndisponibleException(
                     "Le service de stock est temporairement indisponible (stream gRPC déconnecté)");
@@ -247,6 +310,26 @@ public class StockBridgeService implements StockBridge {
                 }
             }
             emitters.removeAll(mortes);
+    private void diffuserAuxClients(NiveauStockMessage msg) {
+        List<AbonneSse> morts = new ArrayList<>();
+        // Fix #3 : appliquer le filtre lieuId de chaque abonné lors des diffusions live.
+        // Sans ce filtre, un client souscrit avec ?lieuId=X recevait aussi les messages
+        // des autres lieux après le snapshot initial.
+        synchronized (abonnes) {
+            for (AbonneSse abonne : abonnes) {
+                if (abonne.lieuId() != null && !abonne.lieuId().isBlank()
+                        && !abonne.lieuId().equals(msg.getLieuId())) {
+                    continue; // ce message ne concerne pas ce client
+                }
+                try {
+                    abonne.emitter().send(SseEmitter.event()
+                            .name("niveau")
+                            .data(niveauStockVersMap(msg)));
+                } catch (IOException e) {
+                    morts.add(abonne);
+                }
+            }
+            abonnes.removeAll(morts);
         }
         if (!mortes.isEmpty()) {
             log.debug("{} client(s) SSE déconnecté(s) retiré(s)", mortes.size());
@@ -271,6 +354,22 @@ public class StockBridgeService implements StockBridge {
     private void retirer(SseEmitter emitter) {
         synchronized (emitters) {
             emitters.removeIf(e -> e.emitter() == emitter);
+        List<AbonneSse> morts = new ArrayList<>();
+        synchronized (abonnes) {
+            for (AbonneSse abonne : abonnes) {
+                try {
+                    abonne.emitter().send(SseEmitter.event().comment("keepalive"));
+                } catch (IOException e) {
+                    morts.add(abonne);
+                }
+            }
+            abonnes.removeAll(morts);
+        }
+    }
+
+    private void retirerAbonne(AbonneSse abonne) {
+        synchronized (abonnes) {
+            abonnes.remove(abonne);
         }
     }
 
@@ -329,5 +428,22 @@ public class StockBridgeService implements StockBridge {
         map.put("niveau",        msg.getNiveau().name());
         map.put("timestamp",     timestamp.toString());
         return map;
+    private Map<String, Object> niveauStockVersMap(NiveauStockMessage msg) {
+        // Les champs obligatoires du schéma NiveauStock (contrat OpenAPI) sont :
+        // lieuId, groupeSanguin, composant, quantite, seuilAlerte, niveau, timestamp.
+        // "disponible" n'est pas dans le schéma ; on utilise "quantite" à la place.
+        // Le timestamp est celui de la réception du message gRPC, pas Instant.now() :
+        // un cache vieux de plusieurs secondes ne doit pas être présenté comme "frais".
+        String cle = cle(msg);
+        java.time.Instant ts = cacheTimestamps.getOrDefault(cle, java.time.Instant.now());
+        return Map.of(
+                "lieuId",        msg.getLieuId(),
+                "groupeSanguin", msg.getGroupeSanguin().name(),
+                "composant",     msg.getComposant().name(),
+                "quantite",      msg.getDisponible(),
+                "seuilAlerte",   msg.getSeuilAlerte(),
+                "niveau",        msg.getNiveau().name(),
+                "timestamp",     ts.toString()
+        );
     }
 }

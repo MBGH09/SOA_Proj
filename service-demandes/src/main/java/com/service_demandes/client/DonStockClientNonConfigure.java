@@ -28,11 +28,6 @@ public class DonStockClientNonConfigure implements DonStockClient {
     }
 
     @Override
-    public void libererReservation(UUID demandeId, String reference) {
-        log.warn("Libération impossible — client gRPC non configuré (demande={})", demandeId);
-    }
-
-    @Override
     public Optional<ConsultationResultat> consulterReservation(UUID demandeId) {
         throw new DonStockIndisponibleException("Client gRPC Don & Stock non configuré");
     }

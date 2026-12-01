@@ -71,6 +71,8 @@ public class StockController {
             @RequestParam(required = false) String lieuId,
             @RequestParam(required = false) String groupeSanguin) {
         return bridge.obtenirNiveaux(lieuId, groupeSanguin);
+            @RequestParam(name = "groupeSanguin", required = false) String groupe) {
+        return bridge.obtenirNiveaux(lieuId, groupe);
     }
 
     // -------------------------------------------------------------------------

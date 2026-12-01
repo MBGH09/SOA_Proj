@@ -261,12 +261,16 @@ class _MyAppointmentsScreenState extends ConsumerState<MyAppointmentsScreen> {
   }
 
   Future<void> _cancel(Appointment appointment) async {
+    final start = appointment.startsAt;
+    final when = start == null
+        ? 'your appointment'
+        : 'your slot on ${AppFormatters.weekdayFullTime(start)}';
     final confirmed = await showAppConfirm(
       context,
       title: 'Cancel this appointment?',
       message:
-          'Your slot on ${AppFormatters.weekdayFullTime(appointment.startsAt)} '
-          'at ${appointment.centreName} will be released for other donors.',
+          '$when at ${appointment.centreName} will be released for other '
+          'donors.',
       confirmLabel: 'Cancel appointment',
       cancelLabel: 'Keep it',
       destructive: true,
@@ -314,7 +318,9 @@ class _UpcomingCard extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.sm),
           Text(
-            AppFormatters.weekdayFullTime(appointment.startsAt),
+            appointment.startsAt == null
+                ? 'Time to be confirmed'
+                : AppFormatters.weekdayFullTime(appointment.startsAt!),
             style: text.titleLarge,
           ),
           const SizedBox(height: 6),
@@ -384,10 +390,12 @@ class _PastTile extends StatelessWidget {
 
     final title = wide
         ? appointment.centreName
+        : day == null
+        ? appointment.centreName
         : '${appointment.centreName} — ${AppFormatters.longDate(day)}';
     final subtitle = wide
         ? [
-            AppFormatters.fullDate(day),
+            day == null ? 'Date unavailable' : AppFormatters.fullDate(day),
             appointment.component.toLowerCase(),
             ?certificate,
           ].join(' · ')
@@ -451,7 +459,9 @@ class _SummaryCard extends StatelessWidget {
           const SizedBox(height: AppSpacing.md),
           _SummaryLine(
             label: 'Last donation',
-            value: AppFormatters.fullDate(summary.lastDonation),
+            value: summary.lastDonation == null
+                ? 'Date unavailable'
+                : AppFormatters.fullDate(summary.lastDonation!),
           ),
           const SizedBox(height: AppSpacing.md),
           _SummaryLine(
@@ -465,13 +475,13 @@ class _SummaryCard extends StatelessWidget {
             label: 'Active deferral',
             value: summary.activeDeferral ?? 'None',
           ),
-          if (summary.certificateReady) ...[
+          if (summary.certificateReady && summary.lastDonation != null) ...[
             const SizedBox(height: AppSpacing.lg),
             const AppDivider(),
             const SizedBox(height: AppSpacing.lg),
             Text(
               'Your certificate for the '
-              '${AppFormatters.longDayMonth(summary.lastDonation)} donation is '
+              '${AppFormatters.longDayMonth(summary.lastDonation!)} donation is '
               'ready.',
               style: text.bodyMedium,
             ),
