@@ -58,8 +58,15 @@ public class StockBridgeService implements StockBridge {
 
     private final DonStockGrpcClient grpcClient;
 
-    /** Cache : clé = "lieuId|groupeSanguin|composant", valeur = dernier message reçu. */
+    /** Cache : clé = "lieuId|groupeSanguin|composant", valeur = dernier message reçu avec son horodatage. */
     private final Map<String, NiveauStockMessage> cache = new ConcurrentHashMap<>();
+
+    /**
+     * Horodatage de la dernière réception de chaque entrée du cache.
+     * Clé identique à {@link #cache}.  Stocké séparément car {@link NiveauStockMessage}
+     * ne porte pas de champ timestamp dans le proto.
+     */
+    private final Map<String, java.time.Instant> cacheTimestamps = new ConcurrentHashMap<>();
 
     /**
      * Entrée dans le registre SSE : couple (emitter, filtre lieuId optionnel).
@@ -122,6 +129,11 @@ public class StockBridgeService implements StockBridge {
     private void surMessage(NiveauStockMessage msg) {
         String cle = cle(msg);
         cache.put(cle, msg);
+        // Enregistrer l'horodatage de réception du message gRPC.
+        // C'est cet instant qui sera émis comme "timestamp" dans REST et SSE,
+        // et non Instant.now() au moment de la sérialisation qui remplacerait
+        // l'horodatage réel par l'heure de lecture (stale cache issue).
+        cacheTimestamps.put(cle, java.time.Instant.now());
         backoffMs = BACKOFF_MIN_MS;   // reset backoff après un message réussi
         diffuserAuxClients(msg);
     }
@@ -297,6 +309,10 @@ public class StockBridgeService implements StockBridge {
         // Les champs obligatoires du schéma NiveauStock (contrat OpenAPI) sont :
         // lieuId, groupeSanguin, composant, quantite, seuilAlerte, niveau, timestamp.
         // "disponible" n'est pas dans le schéma ; on utilise "quantite" à la place.
+        // Le timestamp est celui de la réception du message gRPC, pas Instant.now() :
+        // un cache vieux de plusieurs secondes ne doit pas être présenté comme "frais".
+        String cle = cle(msg);
+        java.time.Instant ts = cacheTimestamps.getOrDefault(cle, java.time.Instant.now());
         return Map.of(
                 "lieuId",        msg.getLieuId(),
                 "groupeSanguin", msg.getGroupeSanguin().name(),
@@ -304,7 +320,7 @@ public class StockBridgeService implements StockBridge {
                 "quantite",      msg.getDisponible(),
                 "seuilAlerte",   msg.getSeuilAlerte(),
                 "niveau",        msg.getNiveau().name(),
-                "timestamp",     java.time.Instant.now().toString()
+                "timestamp",     ts.toString()
         );
     }
 }
