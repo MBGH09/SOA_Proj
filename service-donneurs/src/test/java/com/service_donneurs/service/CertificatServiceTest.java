@@ -1,0 +1,107 @@
+package com.service_donneurs.service;
+
+import java.time.LocalDate;
+import java.util.Optional;
+
+import com.service_donneurs.model.Centre;
+import com.service_donneurs.model.CertificatStatut;
+import com.service_donneurs.model.Don;
+import com.service_donneurs.model.Donneur;
+import com.service_donneurs.model.EtapeDonType;
+import com.service_donneurs.config.BloodRulesProperties;
+import com.service_donneurs.repository.DonRepository;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+class CertificatServiceTest {
+
+    @Test
+    void ownerCanReadAnIssuedCertificateWithoutHealthData() {
+        DonRepository donRepository = mock(DonRepository.class);
+        when(donRepository.findById(8L)).thenReturn(Optional.of(completedDon()));
+        CertificatService service = new CertificatService(donRepository, new BloodRulesProperties());
+
+        var response = service.getByDonId(8L, 3L, "DONOR");
+
+        assertEquals("EMIS", response.statut());
+        assertEquals("CERT-8", response.numeroCertificat());
+        assertEquals("DON-8", response.numeroDonNational());
+        assertEquals("Amira Ben Salem", response.nomDonneur());
+        assertEquals("****5678", response.cinMasque());
+        assertEquals("Centre Sfax", response.centre());
+        assertEquals(450, response.volumeMl());
+        assertEquals("CNTS", response.autoriteEmettrice());
+        assertTrue(new String(service.createPdf(response), java.nio.charset.StandardCharsets.US_ASCII)
+                .startsWith("%PDF"));
+    }
+
+    @Test
+    void completedDonationCanReturnCertificatePreparationStatus() {
+        DonRepository donRepository = mock(DonRepository.class);
+        Don don = completedDon();
+        don.setCertificatStatut(CertificatStatut.A_EMETTRE);
+        don.setNumeroCertificat(null);
+        when(donRepository.findById(8L)).thenReturn(Optional.of(don));
+        CertificatService service = new CertificatService(donRepository, new BloodRulesProperties());
+
+        var response = service.getByDonId(8L, 3L, "DONOR");
+
+        assertEquals("EN_PREPARATION", response.statut());
+        assertNull(response.numeroCertificat());
+    }
+
+    @Test
+    void anotherDonorCannotReadTheCertificate() {
+        DonRepository donRepository = mock(DonRepository.class);
+        when(donRepository.findById(8L)).thenReturn(Optional.of(completedDon()));
+        CertificatService service = new CertificatService(donRepository, new BloodRulesProperties());
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> service.getByDonId(8L, 9L, "DONOR"));
+
+        assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
+    }
+
+    @Test
+    void unfinishedDonationCannotReturnItsCertificate() {
+        DonRepository donRepository = mock(DonRepository.class);
+        Don don = completedDon();
+        don.setEtape(EtapeDonType.PRELEVEMENT);
+        when(donRepository.findById(8L)).thenReturn(Optional.of(don));
+        CertificatService service = new CertificatService(donRepository, new BloodRulesProperties());
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> service.getByDonId(8L, 3L, "DONOR"));
+
+        assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
+    }
+
+    private static Don completedDon() {
+        Donneur donneur = new Donneur();
+        donneur.setId(3L);
+        donneur.setNom("Ben Salem");
+        donneur.setPrenom("Amira");
+        donneur.setCin("12345678");
+        Centre centre = new Centre();
+        centre.setNom("Centre Sfax");
+        Don don = new Don();
+        don.setEtape(EtapeDonType.TERMINE);
+        don.setCertificatStatut(CertificatStatut.EMIS);
+        don.setNumeroCertificat("CERT-8");
+        don.setNumeroDonNational("DON-8");
+        don.setDateCertificat(LocalDate.of(2026, 12, 1));
+        don.setDonneur(donneur);
+        don.setCentre(centre);
+        return don;
+    }
+}

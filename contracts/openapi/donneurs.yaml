@@ -183,7 +183,7 @@ paths:
         "200":
           description: Historique des ajournements
 
-  /api/centres:
+  /api/v1/centres:
 
     get:
       tags: [Centres]
@@ -200,7 +200,7 @@ paths:
                 items:
                   $ref: "#/components/schemas/Centre"
 
-  /api/centres/{id}:
+  /api/v1/centres/{id}:
 
     get:
       tags: [Centres]
@@ -219,7 +219,64 @@ paths:
         "200":
           description: Centre trouvé
 
-  /api/creneaux:
+  /api/v1/centres/{id}/creneaux:
+
+    get:
+      tags: [Creneaux]
+      summary: Liste des créneaux réservables d'un centre pour une date
+      operationId: getOpenCreneauxByCentreAndDate
+
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+        - name: date
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+
+      responses:
+        "200":
+          description: Créneaux futurs ayant des places disponibles
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Creneau"
+        "404":
+          description: Centre introuvable
+
+    post:
+      tags: [Creneaux]
+      summary: Créer un créneau pour un centre
+      operationId: createCreneauForCentre
+
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreneauRequest"
+
+      responses:
+        "201":
+          description: Créneau créé
+
+  /api/v1/creneaux:
 
     get:
       tags: [Creneaux]
@@ -379,7 +436,7 @@ paths:
         "200":
           description: Synchronisation effectuée
 
-  /api/certificats/{donId}:
+  /api/v1/certificats/{donId}:
 
     post:
       tags: [Certificats]
@@ -398,10 +455,57 @@ paths:
         "200":
           description: Certificat généré
 
+  /api/v1/dons/{donId}/certificat:
+
     get:
       tags: [Certificats]
-      summary: Télécharger un certificat
+      summary: Lire ou télécharger le certificat d'un don terminé
       operationId: getCertificat
+
+      parameters:
+        - name: donId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+        - name: X-User-Id
+          in: header
+          required: false
+          schema:
+            type: integer
+            format: int64
+        - name: X-User-Role
+          in: header
+          required: false
+          schema:
+            type: string
+
+      responses:
+        "200":
+          description: Certificat JSON ou document PDF
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CertificatDon"
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        "403":
+          description: Accès au certificat interdit
+        "404":
+          description: Don introuvable
+        "409":
+          description: Le don n'est pas terminé ou le certificat PDF n'est pas encore émis
+
+  /api/certificats/{donId}:
+
+    get:
+      tags: [Certificats]
+      summary: Route de compatibilité pour la lecture du certificat
+      operationId: getCertificatLegacy
+      deprecated: true
 
       parameters:
         - name: donId
@@ -413,7 +517,21 @@ paths:
 
       responses:
         "200":
-          description: Fichier PDF
+          description: Certificat JSON ou document PDF
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CertificatDon"
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        "403":
+          description: Accès au certificat interdit
+        "404":
+          description: Don introuvable
+        "409":
+          description: Le don n'est pas terminé ou le certificat PDF n'est pas encore émis
 
 components:
 
@@ -510,6 +628,26 @@ components:
         ville:
           type: string
 
+    Creneau:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        centreId:
+          type: integer
+          format: int64
+        debut:
+          type: string
+          format: date-time
+        fin:
+          type: string
+          format: date-time
+        capacite:
+          type: integer
+        placesRestantes:
+          type: integer
+
     CreneauRequest:
       type: object
       properties:
@@ -523,6 +661,33 @@ components:
           format: date-time
         capacite:
           type: integer
+
+    CertificatDon:
+      type: object
+      properties:
+        statut:
+          type: string
+          enum: [EN_PREPARATION, EMIS]
+        numeroCertificat:
+          type: string
+          nullable: true
+        numeroDonNational:
+          type: string
+          nullable: true
+        dateEmission:
+          type: string
+          format: date
+          nullable: true
+        nomDonneur:
+          type: string
+        cinMasque:
+          type: string
+        centre:
+          type: string
+        volumeMl:
+          type: integer
+        autoriteEmettrice:
+          type: string
 
     RendezVousRequest:
       type: object

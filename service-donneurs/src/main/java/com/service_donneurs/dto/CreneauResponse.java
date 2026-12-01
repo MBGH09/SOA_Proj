@@ -12,7 +12,9 @@ public record CreneauResponse(
 
         LocalDateTime fin,
 
-        Integer capacite
+        Integer capacite,
+
+        Integer placesRestantes
 
 ) {
 }
