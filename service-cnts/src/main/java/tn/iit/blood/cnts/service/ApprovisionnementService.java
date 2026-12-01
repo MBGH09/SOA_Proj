@@ -44,15 +44,8 @@ public class ApprovisionnementService {
 
     private DemanderApprovisionnementResponse creerNouveau(DemanderApprovisionnementRequest req) {
 
-        // R10 — groupeSanguin, composant, urgence are JAXB enums (tns:GroupeSanguin,
-        // tns:Composant, tns:Urgence in XSD). .value() converts each to its String.
-        String groupe     = req.getGroupeSanguin().value();
-        String composant  = req.getComposant().value();
-        String urgenceStr = req.getUrgence().value();
-        int    quantite   = req.getQuantite();
-        boolean critique  = "CRITIQUE".equals(urgenceStr);
-        // R10 — groupeSanguin, composant must be known values (xs:string in XSD → validated here)
-        // urgence reste un enum JAXB (tns:Urgence dans le XSD)
+        // R10 — groupeSanguin and composant are xs:string so unknown values are checked here.
+        // urgence stays the JAXB enum tns:Urgence.
         String groupe = req.getGroupeSanguin();
         String composant = req.getComposant();
         String urgenceStr = req.getUrgence() != null ? req.getUrgence().value() : null;
