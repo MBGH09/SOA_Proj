@@ -57,12 +57,30 @@ public class StockBridgeServiceMock implements StockBridge {
     }
 
     public List<Map<String, Object>> obtenirNiveaux(String lieuId, String groupe) {
-        return List.of(
-                niveauFactice("CHU-1", "O_NEG",  "CGR",        2, "BAS"),
-                niveauFactice("CHU-1", "A_POS",  "CGR",       12, "MOYEN"),
-                niveauFactice("CHU-1", "B_POS",  "PLASMA",    20, "HAUT"),
-                niveauFactice("CRTS-1","O_POS",  "PLAQUETTES", 5, "MOYEN")
+        // Valider le groupe sanguin contre l'enum (R10) — même comportement que la prod
+        if (groupe != null && !groupe.isBlank()) {
+            try {
+                com.service_demandes.entity.GroupeSanguin.valueOf(groupe.toUpperCase());
+            } catch (IllegalArgumentException e) {
+                throw new com.service_demandes.exception.RequeteInvalideException(
+                        "Groupe sanguin inconnu : '" + groupe
+                        + "'. Valeurs acceptées : A_POS, A_NEG, B_POS, B_NEG, AB_POS, AB_NEG, O_POS, O_NEG");
+            }
+        }
+
+        List<Map<String, Object>> tous = List.of(
+                niveauFactice("CHU-1",  "O_NEG",  "CGR",        2, "BAS"),
+                niveauFactice("CHU-1",  "A_POS",  "CGR",       12, "MOYEN"),
+                niveauFactice("CHU-1",  "B_POS",  "PLASMA",    20, "HAUT"),
+                niveauFactice("CRTS-1", "O_POS",  "PLAQUETTES", 5, "MOYEN")
         );
+
+        return tous.stream()
+                .filter(m -> lieuId == null || lieuId.isBlank()
+                        || lieuId.equals(m.get("lieuId")))
+                .filter(m -> groupe == null || groupe.isBlank()
+                        || groupe.equalsIgnoreCase((String) m.get("groupeSanguin")))
+                .toList();
     }
 
     public boolean estConnecte() { return true; }
@@ -88,17 +106,18 @@ public class StockBridgeServiceMock implements StockBridge {
     }
 
     private Map<String, Object> niveauFactice(String lieu, String groupe, String composant,
-                                               int disponible, String niveau) {
+                                               int quantite, String niveau) {
+        // Champs obligatoires du schéma OpenAPI NiveauStock :
+        // lieuId, groupeSanguin, composant, quantite, seuilAlerte, niveau, timestamp.
+        // "disponible" n'est PAS dans le contrat ; on utilise "quantite" (même mapping que la prod).
         return Map.of(
                 "lieuId",        lieu,
-                "lieuNom",       "Mock " + lieu,
                 "groupeSanguin", groupe,
                 "composant",     composant,
-                "disponible",    disponible,
-                "reserve",       0,
-                "enTransit",     0,
+                "quantite",      quantite,
                 "seuilAlerte",   2,
-                "niveau",        niveau
+                "niveau",        niveau,
+                "timestamp",     java.time.Instant.now().toString()
         );
     }
 }
