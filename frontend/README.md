@@ -1,9 +1,10 @@
 # National Blood Network — Flutter frontend
 
-**Status: foundation + first screen implemented.**
-The Flutter app, design tokens, shell and mock data layer are in place.
-**01 · Open blood appeals** (Donor, mobile + web) is built end-to-end; the remaining
-screens are routed to a placeholder while they are implemented one by one.
+**Status: all 28 screens are routed and implemented; review fixes applied.**
+The five findings of the frontend review are addressed: the 18–70 age rule with
+`premierDon` (R1/R2), booking slots for the next seven days, no placeholder
+routes, and a shared Gateway client with a mock-to-live switch.
+The React/Vite deviation is recorded at the bottom of this file.
 
 Design source of truth: `../out/project.figcraft` (exported PNGs in `../out/`).
 Design tokens: [`docs/tokens.md`](docs/tokens.md).
@@ -28,13 +29,39 @@ The backend is not ready, so the app is **mock-first**: repositories are interfa
 ## Run
 
 ```powershell
-cd D:\Study\p\frontend
+cd D:\Study\p\SOA_Proj\frontend
 flutter pub get
+
+# Mocks (default): no backend needed
 flutter run -d chrome --dart-define=USE_MOCKS=true
+
+# Gateway: the whole stack must be up (Compose), CORS allows :3000
+flutter run -d chrome --dart-define=USE_MOCKS=false `
+  --dart-define=API_BASE_URL=http://localhost:8080
 ```
 
 Android: `flutter run -d <device-id>`. The 1440-wide web design is the primary demo target;
 the 390-wide mobile design is the same screens through a breakpoint.
+
+### Mock-to-live switch (S1-02/S1-10)
+
+Both values are read at build time from `--dart-define`; no URL is compiled into a screen.
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `USE_MOCKS` | `true` | Serve every call from `lib/data/mock`. |
+| `API_BASE_URL` | `http://localhost:8080` | Gateway only — never a service directly. |
+| `HOSPITAL_ID` / `HOSPITAL_NAME` | demo hospital | Live hospital request identity. |
+| `CENTRE_ID` | `1` | Live staff centre identity. |
+
+The shared client is `lib/core/network/api_client.dart` (Dio, connect/receive
+timeouts, bearer token, standard error JSON → `ApiError`). `lib/data/remote/`
+holds the contract calls and the live repositories. Donor registration,
+eligibility, booking, hospital requests, stock reads, certificate verification
+and contract-supported visit mutations have live implementations. Unsupported
+operations return a visible 501 contract-gap error rather than falling back to
+fixtures. See [`docs/progress.md`](docs/progress.md) for the exact missing
+contract fields/endpoints.
 
 ## Layout
 
@@ -94,12 +121,51 @@ docs/
 - **Tabular figures** for references, times and quantities.
 - **No direct `dio` calls in widgets.** Screen → provider → repository → API.
 
-## Next steps (when coding starts)
+## Review fixes
 
-1. `app/theme` — map the 24 colour tokens, TextTheme S1–S10, spacing 8 dp and radii.
-2. `shared/layouts` — AppShell + AppBar + RoleSwitcher, donor/staff/hospital rails, NavigationBar.
-3. `data` — models + fixtures + mock API for the seven resources.
-4. Donor screens (01–08), then Centre (C1–C5), Hospital (H1–H4), Admin (A1).
-5. Loading / empty / error states per screen (400, 404, 409, 202, 503).
+| Finding | Fix |
+|---|---|
+| **P0** age rule + `premierDon` | `DonorValidators.dateOfBirth` now accepts 18–70 (R1). The registration form has a *This is my first donation* field sent as `premierDon`. Eligibility returns `NON_ELIGIBLE` / `PREMIER_DON_APRES_65` for a first-time donor over 65 (R2), while a returning donor of the same age stays eligible. |
+| **P1** past-dated slots | The booking fixtures use `dayOffset`; `MockAppointmentRepository` maps them to the next seven days from the app clock, so no demo week can go stale. The staff table starts today. |
+| **P1** placeholder routes | `/donor/stock` renders the real stock dashboard; there is no placeholder branch left in `app_router.dart`. |
+| **P1** React/Vite | Not changed in this iteration — see the deviation below. |
+| **P1** Gateway layer + switch | `ApiClient` (Dio, timeouts, bearer token, error mapping), contract calls in `lib/data/remote/`, live donor + appointment repositories, and `USE_MOCKS` switching in `donor_providers.dart` / `appointment_providers.dart`. |
+
+## Review fixes, second pass
+
+| Finding | Fix |
+|---|---|
+| **P1** certificate counted without a check (S6-08) | `MockRequestRepository.addCompensation` asks the certificate service for the number. An unknown number is a 400 (`CERTIFICATE_NOT_FOUND`), a known but invalid one a 400 (`CERTIFICATE_NOT_VALID`), and a 503 when the service is down. |
+| **P1** a number reused on another request (R26) | The "already counted" check reads the certificates of every request, not only the selected one. |
+| **P1** critical request got the normal delay (R15) | `RequestUrgency.deliveryMinutes(source)` shortens the estimate for `CRITIQUE` (15 min vs 45) and by supply source, replacing the fixed 45. |
+| **P1** staff slots never reached donor booking (R21) | Created slots live in one store that both `centreDays()` and `days()` read, so a slot opened in C5 is offered and bookable on `/donor/book`. |
+| **P1** rest countdown never advanced (R9) | C3 recomputes the minutes left from `restEndsAt` with a 15-second ticker; the mock anchors the rest window to the clock, so `TERMINE` is reachable. |
+| **P2** "Updating live" on a static read (S1-06/S1-11) | H4 shows `Updated HH:MM` from the snapshot (date included when it is older); the badge no longer claims a stream that does not exist. |
+| **P2** saved thresholds did not reach H4 (A1) | `saveThresholds` rewrites the cached snapshot (threshold, alert, below-threshold count) and A1 invalidates the board provider. |
+
+## Known deviation — React/Vite (review P1)
+
+The study v2.1 and the engineer guide assign **Student 1 a Vite + React app**;
+this branch is a Flutter app. The team decided to keep Flutter for this
+iteration, so the deliverable is still a mismatch with section 11 of the study
+and step S1-01 of the guide. The behavior, screens, mocks and tests match the
+guide, and the API layer keeps the Gateway as the only backend, but the
+framework itself remains an open item:
+
+- Either port the screens to Vite/React (the guide's `npm create vite@latest
+  frontend -- --template react` baseline), or
+- Get the deviation accepted explicitly by the reviewer before the defense.
+
+Do not treat this file as proof that S1-01 is complete: the React switch is
+still missing.
+
+## Next steps
+
+1. Close the remaining frontend contract gaps (staff board, CIN lookup, appeal
+   fields, stock places/thresholds) and move those repositories to `USE_MOCKS=false`.
+2. Add the live certificate list once `GET /dons?donneurId=` exists (study gap 1).
+3. Wire the SSE stock stream (`/api/v1/stock/niveaux/flux`) so H4 can replace
+   the snapshot-only read in `stockSnapshotProvider`.
+4. Port to React/Vite or get the deviation accepted (see above).
 
 See [`docs/architecture.md`](docs/architecture.md) and [`docs/screen-map.md`](docs/screen-map.md).

@@ -417,9 +417,11 @@ class _CurrentlyBooked extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.sm),
           Text(
-            wide
-                ? AppFormatters.weekdayFullTime(appointment.startsAt)
-                : AppFormatters.weekdayDayMonthTime(appointment.startsAt),
+            appointment.startsAt == null
+                ? 'Time to be confirmed'
+                : wide
+                ? AppFormatters.weekdayFullTime(appointment.startsAt!)
+                : AppFormatters.weekdayDayMonthTime(appointment.startsAt!),
             style: text.titleLarge,
           ),
           const SizedBox(height: 6),

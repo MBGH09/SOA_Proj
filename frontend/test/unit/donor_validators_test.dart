@@ -32,25 +32,33 @@ void main() {
       expect(DonorValidators.dateOfBirth(null, now: now), isNotNull);
     });
 
-    test('accepts ages 18 to 65', () {
+    test('accepts ages 18 to 70 (R1)', () {
       expect(
         DonorValidators.dateOfBirth(DateTime(2008, 11, 14), now: now),
         isNull,
       );
       expect(
-        DonorValidators.dateOfBirth(DateTime(1961, 11, 14), now: now),
+        DonorValidators.dateOfBirth(DateTime(1956, 11, 14), now: now),
         isNull,
       );
     });
 
-    test('rejects 17 and 66', () {
+    test('rejects 17 and 71', () {
       expect(
         DonorValidators.dateOfBirth(DateTime(2008, 11, 15), now: now),
         isNotNull,
       );
       expect(
-        DonorValidators.dateOfBirth(DateTime(1960, 11, 14), now: now),
+        DonorValidators.dateOfBirth(DateTime(1955, 11, 14), now: now),
         isNotNull,
+      );
+    });
+
+    test('a first-time donor over 65 is not a form error (R2)', () {
+      // 66 is allowed by R1; eligibility answers PREMIER_DON_APRES_65.
+      expect(
+        DonorValidators.dateOfBirth(DateTime(1960, 11, 14), now: now),
+        isNull,
       );
     });
   });

@@ -9,7 +9,10 @@ class AppointmentSummary {
   });
 
   final int totalDonations;
-  final DateTime lastDonation;
+
+  /// Date of the last completed donation, or null when no past appointment can
+  /// be dated (`RendezVous` carries no slot start).
+  final DateTime? lastDonation;
 
   /// When the donor's next appointment starts, if there is one.
   final DateTime? nextAt;
@@ -23,7 +26,9 @@ class AppointmentSummary {
   factory AppointmentSummary.fromJson(Map<String, dynamic> json) =>
       AppointmentSummary(
         totalDonations: json['totalDonations'] as int,
-        lastDonation: DateTime.parse(json['lastDonation'] as String),
+        lastDonation: json['lastDonation'] == null
+            ? null
+            : DateTime.parse(json['lastDonation'] as String),
         nextAt: json['nextAt'] == null
             ? null
             : DateTime.parse(json['nextAt'] as String),

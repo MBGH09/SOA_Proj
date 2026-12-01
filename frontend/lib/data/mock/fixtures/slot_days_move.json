@@ -1,6 +1,6 @@
 [
   {
-    "date": "2026-11-11",
+    "dayOffset": 1,
     "times": [
       { "start": "09:30", "placesLeft": 3 },
       { "start": "11:00", "placesLeft": 0 },
@@ -10,7 +10,7 @@
     ]
   },
   {
-    "date": "2026-11-18",
+    "dayOffset": 2,
     "times": [
       { "start": "09:30", "placesLeft": 3 },
       { "start": "11:00", "placesLeft": 0 },
@@ -20,7 +20,7 @@
     ]
   },
   {
-    "date": "2026-11-19",
+    "dayOffset": 3,
     "times": [
       { "start": "09:30", "placesLeft": 1 },
       { "start": "11:00", "placesLeft": 2 },
@@ -30,7 +30,7 @@
     ]
   },
   {
-    "date": "2026-11-20",
+    "dayOffset": 4,
     "times": [
       { "start": "09:30", "placesLeft": 0 },
       { "start": "11:00", "placesLeft": 1 },
@@ -40,7 +40,7 @@
     ]
   },
   {
-    "date": "2026-11-21",
+    "dayOffset": 5,
     "times": [
       { "start": "09:30", "placesLeft": 2 },
       { "start": "11:00", "placesLeft": 0 },
@@ -50,13 +50,23 @@
     ]
   },
   {
-    "date": "2026-11-22",
+    "dayOffset": 6,
     "times": [
       { "start": "09:30", "placesLeft": 3 },
       { "start": "11:00", "placesLeft": 0 },
       { "start": "14:30", "placesLeft": 1 },
       { "start": "16:00", "placesLeft": 2 },
       { "start": "17:30", "placesLeft": 0 }
+    ]
+  },
+  {
+    "dayOffset": 7,
+    "times": [
+      { "start": "09:30", "placesLeft": 4 },
+      { "start": "11:00", "placesLeft": 2 },
+      { "start": "14:30", "placesLeft": 0 },
+      { "start": "16:00", "placesLeft": 3 },
+      { "start": "17:30", "placesLeft": 1 }
     ]
   }
 ]
