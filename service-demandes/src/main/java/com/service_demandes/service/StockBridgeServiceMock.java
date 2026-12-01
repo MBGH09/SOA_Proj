@@ -59,12 +59,20 @@ public class StockBridgeServiceMock implements StockBridge {
     }
 
     public List<Map<String, Object>> obtenirNiveaux(String lieuId, String groupeSanguin) {
-        return List.of(
+        // Liste complète mock
+        List<Map<String, Object>> tous = List.of(
                 niveauFactice("CHU-1",  "O_NEG",  "CGR",        2, "BAS"),
                 niveauFactice("CHU-1",  "A_POS",  "CGR",       12, "MOYEN"),
                 niveauFactice("CHU-1",  "B_POS",  "PLASMA",    20, "HAUT"),
                 niveauFactice("CRTS-1", "O_POS",  "PLAQUETTES", 5, "MOYEN")
         );
+
+        // Appliquer les filtres comme le fait la production
+        return tous.stream()
+                .filter(n -> lieuId == null || lieuId.isBlank() || lieuId.equals(n.get("lieuId")))
+                .filter(n -> groupeSanguin == null || groupeSanguin.isBlank()
+                        || groupeSanguin.equalsIgnoreCase((String) n.get("groupeSanguin")))
+                .toList();
     }
 
     public boolean estConnecte() { return true; }

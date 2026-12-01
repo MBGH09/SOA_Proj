@@ -60,9 +60,10 @@ public class CompensationController {
             @Valid @RequestBody CreateCompensationRequest requete) {
 
         Compensation compensation = service.enregistrer(demandeId, requete);
-        // compensationRecue est déjà calculé et mis à jour dans la demande par le service.
-        // On le passe explicitement au DTO plutôt que de traverser le proxy lazy.
-        int compensationRecue = (int) service.compterCompensations(demandeId);
+        
+        // compensationRecue est lu depuis la demande mise à jour en base par le service.
+        // La valeur dans demande.compensationRecue reflète le compteur après l'insert.
+        int compensationRecue = compensation.getDemande().getCompensationRecue();
 
         URI location = ServletUriComponentsBuilder.fromCurrentRequest()
                 .path("/{id}")

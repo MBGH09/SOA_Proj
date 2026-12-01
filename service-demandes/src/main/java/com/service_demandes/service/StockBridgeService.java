@@ -318,6 +318,7 @@ public class StockBridgeService implements StockBridge {
         map.put("composant",     msg.getComposant().name());
         map.put("quantite",      disponible);
         map.put("seuilAlerte",   seuilEstime);
+        map.put("seuilAlerteEstime", true);  // Indique que seuilAlerte est une estimation, pas la valeur réelle
         map.put("niveau",        msg.getNiveau().name());
         map.put("timestamp",     Instant.now().toString());
         return map;

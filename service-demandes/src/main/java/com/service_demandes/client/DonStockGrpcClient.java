@@ -108,8 +108,19 @@ public class DonStockGrpcClient implements DonStockClient {
                     .verifierEtReserver(requete);
             return mapReponse(reponse);
         } catch (StatusRuntimeException ex) {
-            log.warn("gRPC VerifierEtReserver échoué : {} — {}", ex.getStatus().getCode(), ex.getMessage());
-            throw new DonStockIndisponibleException("Don & Stock indisponible : " + ex.getStatus().getCode(), ex);
+            io.grpc.Status.Code code = ex.getStatus().getCode();
+            log.warn("gRPC VerifierEtReserver échoué : {} — {}", code, ex.getMessage());
+            
+            // NOT_FOUND ou INVALID_ARGUMENT = erreur permanente (mauvaises données)
+            if (code == io.grpc.Status.Code.NOT_FOUND) {
+                throw new IllegalArgumentException("Lieu inconnu : " + commande.lieuId(), ex);
+            }
+            if (code == io.grpc.Status.Code.INVALID_ARGUMENT) {
+                throw new IllegalArgumentException("Paramètres invalides : " + ex.getMessage(), ex);
+            }
+            
+            // Autres codes = panne temporaire (UNAVAILABLE, DEADLINE_EXCEEDED, etc.)
+            throw new DonStockIndisponibleException("Don & Stock indisponible : " + code, ex);
         }
     }
 
