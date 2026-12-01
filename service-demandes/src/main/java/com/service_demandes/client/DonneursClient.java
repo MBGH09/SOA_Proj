@@ -36,8 +36,12 @@ public class DonneursClient {
     public DonneursClient(DemandesRulesProperties props) {
         int timeoutMs = props.getGrpcDeadlineMs(); // réutilise la même valeur 2000 ms
 
-        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(Duration.ofMillis(timeoutMs));
+        // Configure JdkClientHttpRequestFactory avec TOUS les timeouts (connect ET read)
+        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(
+                HttpClient.newBuilder()
+                        .connectTimeout(Duration.ofMillis(timeoutMs))
+                        .build()
+        );
         factory.setReadTimeout(Duration.ofMillis(timeoutMs));
 
         this.http = RestClient.builder()
@@ -47,11 +51,6 @@ public class DonneursClient {
                     req.getHeaders().set("Accept", "application/json");
                     return exec.execute(req, body);
                 })
-                .requestFactory(new JdkClientHttpRequestFactory(
-                        HttpClient.newBuilder()
-                                .connectTimeout(Duration.ofMillis(timeoutMs))
-                                .build()
-                ))
                 .build();
     }
 

@@ -325,11 +325,11 @@ public class ReconciliationJob {
                 String niveauStr = (String) niveau.get("niveau");
                 String timestampStr = (String) niveau.get("timestamp");
 
-                // Vérifier que l'observation est fraîche (< 60 secondes)
+                // Vérifier que l'observation est fraîche (< 60 secondes, strictement)
                 java.time.Instant timestamp = java.time.Instant.parse(timestampStr);
                 java.time.Duration age = java.time.Duration.between(timestamp, maintenant);
                 
-                boolean estFrais = age.getSeconds() <= 60;
+                boolean estFrais = age.getSeconds() < 60;
                 boolean estSuffisant = "MOYEN".equals(niveauStr) || "HAUT".equals(niveauStr);
 
                 details.append(String.format("\n  - %s: %s (observé il y a %ds)%s%s",
