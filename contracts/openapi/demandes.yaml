@@ -754,18 +754,8 @@ components:
           type: integer
           minimum: 0
           description: |
-            Seuil d'alerte en poches. Quand ce champ porte `seuilAlerteEstime: true`,
-            la valeur est estimée par inversion du niveau (BAS/MOYEN/HAUT) car le proto
-            gRPC ne transporte pas le seuil réel. L'ajout du seuil au proto est prévu
-            dans une évolution future.
-        seuilAlerteEstime:
-          type: boolean
-          description: |
-            Indique que `seuilAlerte` est une estimation (non fournie par le proto gRPC).
-            Quand `true`, la valeur est calculée comme suit :
-            - BAS : max(quantite, 5)
-            - MOYEN : max(quantite / 2, 5)
-            - HAUT : max(quantite / 3, 5)
+            Seuil d'alerte en poches, fourni par service-don-stock.
+            Utilisé pour calculer le niveau (BAS/MOYEN/HAUT).
         niveau:
           $ref: '#/components/schemas/NiveauAlerte'
         timestamp:

@@ -154,8 +154,20 @@ public class StockBridgeService implements StockBridge {
      * @param lieuId        filtre optionnel (null = tout)
      * @param groupeSanguin filtre optionnel par groupe sanguin (null = tout)
      * @return l'émetteur SSE à retourner dans le contrôleur
+     * @throws com.service_demandes.exception.RequeteInvalideException si groupeSanguin est invalide (R10)
      */
     public SseEmitter souscrire(String lieuId, String groupeSanguin) {
+        // R10 : valider groupeSanguin dès l'entrée pour rejeter les valeurs inconnues avec 400
+        if (groupeSanguin != null && !groupeSanguin.isBlank()) {
+            try {
+                com.service_demandes.entity.GroupeSanguin.valueOf(groupeSanguin.toUpperCase());
+            } catch (IllegalArgumentException e) {
+                throw new com.service_demandes.exception.RequeteInvalideException(
+                        "Groupe sanguin inconnu : '" + groupeSanguin
+                        + "'. Valeurs acceptées : A_POS, A_NEG, B_POS, B_NEG, AB_POS, AB_NEG, O_POS, O_NEG");
+            }
+        }
+
         SseEmitter emitter = new SseEmitter(SSE_TIMEOUT_MS);
         EmitterEntry entry = new EmitterEntry(emitter, lieuId, groupeSanguin);
 
@@ -302,15 +314,7 @@ public class StockBridgeService implements StockBridge {
      * dont les clés correspondent au schéma OpenAPI {@code NiveauStock} :
      * {@code lieuId, lieuNom, groupeSanguin, composant, quantite, seuilAlerte, niveau, timestamp}.
      * <p>
-     * Le proto ne transporte pas {@code seuilAlerte}. On l'estime à partir du {@code niveau}
-     * et du {@code disponible} en utilisant la règle de calcul inverse :
-     * <ul>
-     *   <li>BAS : disponible ≤ seuil → seuil = max(disponible, 5)</li>
-     *   <li>MOYEN : disponible ≤ 2×seuil → seuil = disponible / 2</li>
-     *   <li>HAUT : disponible > 2×seuil → seuil = disponible / 3</li>
-     * </ul>
-     * Cette estimation permet au frontend d'afficher une jauge cohérente.
-     * L'ajout du seuil réel au proto {@code NiveauStockMessage} est une évolution future.
+     * Le {@code seuilAlerte} provient directement du proto (champ configuré dans service-don-stock).
      * {@code timestamp} est l'instant de réception du message par ce pont.
      * </p>
      *
@@ -318,33 +322,13 @@ public class StockBridgeService implements StockBridge {
      * @param timestamp l'instant de réception du message (préservé depuis le cache)
      */
     private Map<String, Object> niveauStockVersMap(NiveauStockMessage msg, Instant timestamp) {
-        // Estimation du seuil d'alerte basée sur le niveau et la quantité disponible
-        int disponible = msg.getDisponible();
-        int seuilEstime;
-        switch (msg.getNiveau()) {
-            case BAS:
-                // Si BAS : disponible ≤ seuil, donc seuil >= disponible
-                seuilEstime = Math.max(disponible, 5); // minimum 5 pour cohérence
-                break;
-            case MOYEN:
-                // Si MOYEN : seuil < disponible ≤ 2×seuil, donc seuil ≈ disponible/2
-                seuilEstime = Math.max(disponible / 2, 5);
-                break;
-            case HAUT:
-            default:
-                // Si HAUT : disponible > 2×seuil, donc seuil ≈ disponible/3
-                seuilEstime = Math.max(disponible / 3, 5);
-                break;
-        }
-
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("lieuId",        msg.getLieuId());
         map.put("lieuNom",       msg.getLieuNom());
         map.put("groupeSanguin", msg.getGroupeSanguin().name());
         map.put("composant",     msg.getComposant().name());
-        map.put("quantite",      disponible);
-        map.put("seuilAlerte",   seuilEstime);
-        map.put("seuilAlerteEstime", true);  // Indique que seuilAlerte est une estimation, pas la valeur réelle
+        map.put("quantite",      msg.getDisponible());
+        map.put("seuilAlerte",   msg.getSeuilAlerte());
         map.put("niveau",        msg.getNiveau().name());
         map.put("timestamp",     timestamp.toString());
         return map;

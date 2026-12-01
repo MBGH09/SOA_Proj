@@ -281,16 +281,16 @@ public class ReconciliationJob {
     }
 
     /**
-     * Ferme les appels publics pour un groupe/composant donné SI le stock actuel
-     * est suffisant (niveau MOYEN ou HAUT) ET que l'observation est fraîche.
+     * Ferme les appels publics pour un groupe/composant donné SI AU MOINS UNE location
+     * a un stock suffisant (niveau MOYEN ou HAUT) avec une observation fraîche.
+     * 
+     * <p>R16 : un appel reste ouvert seulement si PERSONNE ne peut fournir. Dès qu'au moins
+     * une location a du stock frais et suffisant, l'appel peut fermer car le système peut
+     * répondre aux futures demandes depuis cette location.</p>
      * 
      * <p>Si le stream gRPC s'est déconnecté après un update MOYEN/HAUT, le cache
      * peut encore contenir cette valeur pendant plusieurs minutes alors que le stock
-     * réel est retombé BAS. On exige donc une observation récente (< 60 s) avant
-     * de fermer les appels (R16, résilience).</p>
-     * 
-     * <p>Vérifie TOUTES les locations pour ce groupe/composant. L'appel groupe-wide
-     * ne sera fermé que si TOUTES les locations ont un stock suffisant ET frais.</p>
+     * réel est retombé BAS. On exige donc une observation récente (< 60 s).</p>
      */
     private void fermerAppelsSiStockSuffisant(
             com.service_demandes.entity.GroupeSanguin groupe,
@@ -318,9 +318,9 @@ public class ReconciliationJob {
                 return;
             }
 
-            // Vérifier que TOUTES les locations ont un stock suffisant ET frais
+            // R16 : chercher AU MOINS UNE location avec stock suffisant ET frais
             java.time.Instant maintenant = java.time.Instant.now();
-            boolean toutesLocationsSuffisantes = true;
+            boolean auMoinsUneLocationSuffisante = false;
             StringBuilder details = new StringBuilder();
 
             for (Map<String, Object> niveau : niveauxCibles) {
@@ -335,32 +335,32 @@ public class ReconciliationJob {
                 boolean estFrais = age.getSeconds() <= 60;
                 boolean estSuffisant = "MOYEN".equals(niveauStr) || "HAUT".equals(niveauStr);
 
-                details.append(String.format("\n  - %s: %s (observé il y a %ds)%s",
+                details.append(String.format("\n  - %s: %s (observé il y a %ds)%s%s",
                         lieuId, niveauStr, age.getSeconds(),
-                        estFrais ? "" : " [STALE]"));
+                        estFrais ? "" : " [STALE]",
+                        (estFrais && estSuffisant) ? " ✓" : ""));
 
-                if (!estFrais) {
-                    log.warn("Observation de stock {} {} / {} trop ancienne ({} s) — appel maintenu ouvert",
-                            lieuId, groupe, composant, age.getSeconds());
-                    toutesLocationsSuffisantes = false;
-                    break;
-                }
-
-                if (!estSuffisant) {
-                    toutesLocationsSuffisantes = false;
+                if (estFrais && estSuffisant) {
+                    auMoinsUneLocationSuffisante = true;
                     // Continue pour logger toutes les locations
                 }
             }
 
-            if (toutesLocationsSuffisantes) {
-                log.info("Stock {} / {} suffisant dans TOUTES les {} location(s):{} — fermeture des appels publics",
+            if (auMoinsUneLocationSuffisante) {
+                log.info("Stock {} / {} suffisant dans au moins une location (sur {}):{} — fermeture des appels publics",
                         groupe, composant, niveauxCibles.size(), details);
                 appelDonService.fermerAutomatiquement(groupe, composant);
             } else {
-                log.debug("Stock {} / {} insuffisant ou stale dans au moins une location:{} — appels maintenus ouverts",
-                        groupe, composant, details);
+                log.debug("Stock {} / {} insuffisant ou stale dans toutes les {} location(s):{} — appels maintenus ouverts",
+                        groupe, composant, niveauxCibles.size(), details);
             }
         } catch (Exception e) {
+            // Si le stock bridge est indisponible, on ne ferme pas les appels par prudence
+            log.warn("Impossible de vérifier le niveau de stock pour {} / {} : {} — appels maintenus ouverts",
+                    groupe, composant, e.getMessage());
+        }
+    }
+}
             // Si le stock bridge est indisponible, on ne ferme pas les appels par prudence
             log.warn("Impossible de vérifier le niveau de stock pour {} / {} : {} — appels maintenus ouverts",
                     groupe, composant, e.getMessage());
