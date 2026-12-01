@@ -29,7 +29,10 @@ public class StockBridgeServiceMock implements StockBridge {
 
     private static final Logger log = LoggerFactory.getLogger(StockBridgeServiceMock.class);
 
-    private final List<SseEmitter> emitters = new ArrayList<>();
+    /** Enregistre les abonnés SSE avec leurs filtres pour broadcast sélectif. */
+    private record EmitterEntry(SseEmitter emitter, String lieuId, String groupeSanguin) {}
+
+    private final List<EmitterEntry> emitters = new ArrayList<>();
     private final AtomicInteger tick = new AtomicInteger(0);
     private final ScheduledExecutorService scheduler =
             Executors.newSingleThreadScheduledExecutor(r -> new Thread(r, "stock-mock-scheduler"));
@@ -41,17 +44,21 @@ public class StockBridgeServiceMock implements StockBridge {
 
     public SseEmitter souscrire(String lieuId, String groupeSanguin) {
         SseEmitter emitter = new SseEmitter(0L);
+        EmitterEntry entry = new EmitterEntry(emitter, lieuId, groupeSanguin);
+        
         synchronized (emitters) {
-            emitters.add(emitter);
+            emitters.add(entry);
         }
         emitter.onCompletion(() -> retirer(emitter));
         emitter.onTimeout(() -> retirer(emitter));
         emitter.onError(e -> retirer(emitter));
 
-        // Snapshot initial
+        // Snapshot initial filtré selon les paramètres du subscriber
+        List<Map<String, Object>> snapshot = obtenirNiveaux(lieuId, groupeSanguin);
         try {
-            emitter.send(SseEmitter.event().name("niveau").data(niveauFactice("CHU-1", "O_NEG", "CGR", 2, "BAS")));
-            emitter.send(SseEmitter.event().name("niveau").data(niveauFactice("CHU-1", "A_POS", "CGR", 12, "MOYEN")));
+            for (Map<String, Object> niveau : snapshot) {
+                emitter.send(SseEmitter.event().name("niveau").data(niveau));
+            }
         } catch (IOException e) {
             retirer(emitter);
         }
@@ -80,13 +87,25 @@ public class StockBridgeServiceMock implements StockBridge {
     private void envoyerMaj() {
         int t = tick.incrementAndGet();
         Map<String, Object> msg = niveauFactice("CHU-1", "O_NEG", "CGR", t % 10, t % 10 <= 2 ? "BAS" : "MOYEN");
-        List<SseEmitter> morts = new ArrayList<>();
+        List<EmitterEntry> morts = new ArrayList<>();
         synchronized (emitters) {
-            for (SseEmitter e : emitters) {
+            for (EmitterEntry entry : emitters) {
+                // Appliquer les filtres de chaque subscriber avant d'envoyer
+                String msgLieu = (String) msg.get("lieuId");
+                String msgGroupe = (String) msg.get("groupeSanguin");
+                
+                if (entry.lieuId() != null && !entry.lieuId().isBlank() && !entry.lieuId().equals(msgLieu)) {
+                    continue;
+                }
+                if (entry.groupeSanguin() != null && !entry.groupeSanguin().isBlank() 
+                        && !entry.groupeSanguin().equalsIgnoreCase(msgGroupe)) {
+                    continue;
+                }
+                
                 try {
-                    e.send(SseEmitter.event().name("niveau").data(msg));
+                    entry.emitter().send(SseEmitter.event().name("niveau").data(msg));
                 } catch (IOException ex) {
-                    morts.add(e);
+                    morts.add(entry);
                 }
             }
             emitters.removeAll(morts);
@@ -94,7 +113,9 @@ public class StockBridgeServiceMock implements StockBridge {
     }
 
     private void retirer(SseEmitter e) {
-        synchronized (emitters) { emitters.remove(e); }
+        synchronized (emitters) { 
+            emitters.removeIf(entry -> entry.emitter() == e);
+        }
     }
 
     private Map<String, Object> niveauFactice(String lieu, String groupe, String composant,
