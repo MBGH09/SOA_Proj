@@ -69,6 +69,16 @@ public class DonStockGrpcClient implements DonStockClient {
         asyncStub    = DonStockServiceGrpc.newStub(channel);
     }
 
+    /**
+     * Permet aux tests d'injecter un canal in-process sans démarrer un vrai serveur gRPC.
+     * Appelé avant {@link #ouvrirCanal()} via le test, ce qui court-circuite la construction du canal.
+     */
+    void injecterCanalPourTests(ManagedChannel canalTest) {
+        this.channel      = canalTest;
+        this.blockingStub = DonStockServiceGrpc.newBlockingStub(canalTest);
+        this.asyncStub    = DonStockServiceGrpc.newStub(canalTest);
+    }
+
     @PreDestroy
     void fermerCanal() {
         if (channel != null && !channel.isShutdown()) {

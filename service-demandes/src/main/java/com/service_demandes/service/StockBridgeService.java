@@ -206,14 +206,9 @@ public class StockBridgeService implements StockBridge {
      * @throws ServiceIndisponibleException si le cache est vide et le stream est down
      */
     public List<Map<String, Object>> obtenirNiveaux(String lieuId, String groupeStr) {
-        if (cache.isEmpty() && !streamOuvert.get()) {
-            throw new ServiceIndisponibleException(
-                    "Le service de stock est temporairement indisponible (stream gRPC déconnecté)");
-        }
-
-        // R10 : valider groupeStr contre l'enum avant de filtrer.
-        // Une valeur inconnue filtrerait silencieusement tous les résultats
-        // et retournerait 200 avec une liste vide, trompant l'appelant.
+        // R10 : valider groupeStr AVANT le check de disponibilité du cache.
+        // Si la validation vient après, un cache vide + stream down retourne 503
+        // pour un paramètre invalide au lieu de 400, masquant l'erreur client.
         if (groupeStr != null && !groupeStr.isBlank()) {
             try {
                 com.service_demandes.entity.GroupeSanguin.valueOf(groupeStr.toUpperCase());
@@ -222,6 +217,11 @@ public class StockBridgeService implements StockBridge {
                         "Groupe sanguin inconnu : '" + groupeStr
                         + "'. Valeurs acceptées : A_POS, A_NEG, B_POS, B_NEG, AB_POS, AB_NEG, O_POS, O_NEG");
             }
+        }
+
+        if (cache.isEmpty() && !streamOuvert.get()) {
+            throw new ServiceIndisponibleException(
+                    "Le service de stock est temporairement indisponible (stream gRPC déconnecté)");
         }
 
         return cache.values().stream()
