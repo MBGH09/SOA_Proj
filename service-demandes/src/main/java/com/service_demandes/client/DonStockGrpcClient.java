@@ -133,6 +133,8 @@ public class DonStockGrpcClient implements DonStockClient {
             log.warn("gRPC VerifierEtReserver échoué : {} — {}", code, ex.getMessage());
             
             // NOT_FOUND ou INVALID_ARGUMENT = erreur permanente (mauvaises données)
+            // Ces erreurs ne doivent PAS passer par le fallback DonStockIndisponibleException
+            // car elles indiquent un problème client terminal (R10)
             if (code == io.grpc.Status.Code.NOT_FOUND) {
                 throw new IllegalArgumentException("Lieu inconnu : " + commande.lieuId(), ex);
             }
@@ -142,20 +144,6 @@ public class DonStockGrpcClient implements DonStockClient {
             
             // Autres codes = panne temporaire (UNAVAILABLE, DEADLINE_EXCEEDED, etc.)
             throw new DonStockIndisponibleException("Don & Stock indisponible : " + code, ex);
-        } catch (StatusRuntimeException erreurGrpc) {
-            log.warn("VerifierEtReserver échoué — code gRPC : {}, message : {}",
-                    erreurGrpc.getStatus().getCode(), erreurGrpc.getMessage());
-
-            // Préserver les erreurs permanentes gRPC (NOT_FOUND, etc.) sans conversion
-            if (erreurGrpc.getStatus().getCode() == io.grpc.Status.Code.NOT_FOUND) {
-                throw new DonStockIndisponibleException(
-                        "Don & Stock injoignable (code : " + erreurGrpc.getStatus().getCode() + ")",
-                        erreurGrpc);
-            }
-
-            throw new DonStockIndisponibleException(
-                    "Don & Stock injoignable (code : " + erreurGrpc.getStatus().getCode() + ")",
-                    erreurGrpc);
         }
     }
 
@@ -222,21 +210,32 @@ public class DonStockGrpcClient implements DonStockClient {
                     demandeId, e.getMessage());
         }
         log.info("Libération marquée côté Demandes pour réservation {} (demande {})", reference, demandeId);
+    }
+
     /**
      * NOT_FOUND signifie que Don & Stock n'a jamais vu cette demande.
      * C'est un cas métier normal (la demande sera rejouée), pas une erreur technique.
+     * INVALID_ARGUMENT est une erreur permanente (mauvais format par exemple).
      */
     private Optional<ConsultationResultat> traiterErreurConsultation(
             UUID demandeId, StatusRuntimeException erreurGrpc) {
-        if (erreurGrpc.getStatus().getCode() == Status.Code.NOT_FOUND) {
+        io.grpc.Status.Code code = erreurGrpc.getStatus().getCode();
+        
+        if (code == Status.Code.NOT_FOUND) {
             log.debug("ConsulterReservation : demande {} absente de Don & Stock (NOT_FOUND)", demandeId);
             return Optional.empty();
         }
-        log.warn("ConsulterReservation échoué pour demande {} — code gRPC : {}",
-                demandeId, erreurGrpc.getStatus().getCode());
+        
+        // INVALID_ARGUMENT = erreur permanente (mauvais format de demandeId par exemple)
+        if (code == Status.Code.INVALID_ARGUMENT) {
+            log.error("ConsulterReservation : paramètres invalides pour demande {} — {}", 
+                    demandeId, erreurGrpc.getMessage());
+            throw new IllegalArgumentException("Paramètres invalides : " + erreurGrpc.getMessage(), erreurGrpc);
+        }
+        
+        log.warn("ConsulterReservation échoué pour demande {} — code gRPC : {}", demandeId, code);
         throw new DonStockIndisponibleException(
-                "ConsulterReservation injoignable (code : " + erreurGrpc.getStatus().getCode() + ")",
-                erreurGrpc);
+                "ConsulterReservation indisponible (code : " + code + ")", erreurGrpc);
     }
 
     @SuppressWarnings("unused")

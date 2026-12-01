@@ -270,11 +270,8 @@ public class ReconciliationJob {
                 log.info("Demande {} passée en SATISFAITE par le job de réconciliation", d.getId());
 
                 // Fermer les appels publics ouverts pour ce groupe + composant si le stock est revenu
-                // On vérifie d'abord que le stock est au-dessus du seuil d'alerte avant de fermer
+                // La fermeture n'a lieu que si le check réussit (stock suffisant ET frais)
                 fermerAppelsSiStockSuffisant(d.getGroupeSanguin(), d.getComposant());
-                // Fermer les appels publics ouverts pour ce groupe + composant UNIQUEMENT
-                // si le stock est revenu au-dessus du seuil (évite de fermer prématurément)
-                appelDonService.fermerAppelsSiStockRecupere(d.getGroupeSanguin(), d.getComposant());
             });
             return null;
         });
