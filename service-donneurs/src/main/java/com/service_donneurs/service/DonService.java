@@ -127,7 +127,7 @@ public class DonService {
                 if (request.rendezVousId() != null) {
 
                         RendezVous rendezVous = rendezVousRepository
-                                        .findById(request.rendezVousId())
+                                        .findByIdForUpdate(request.rendezVousId())
                                         .orElseThrow(() -> new ResponseStatusException(
                                                         HttpStatus.NOT_FOUND,
                                                         "Rendez-vous introuvable"));
@@ -148,6 +148,11 @@ public class DonService {
                                         throw new ResponseStatusException(
                                                         HttpStatus.CONFLICT,
                                                         "Le rendez-vous n'est pas dans l'état PLANIFIE");
+                        }
+                        if (donRepository.existsByRendezVous_Id(request.rendezVousId())) {
+                                        throw new ResponseStatusException(
+                                                        HttpStatus.CONFLICT,
+                                                        "Une visite existe déjà pour ce rendez-vous");
                         }
 
                         don.setRendezVous(rendezVous);

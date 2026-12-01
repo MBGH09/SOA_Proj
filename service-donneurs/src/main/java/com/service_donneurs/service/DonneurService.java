@@ -89,8 +89,9 @@ public class DonneurService {
         donneur.setGroupeSanguin(
                 request.groupeSanguin());
 
-        donneur.setPremierDon(
-                request.premierDon());
+        if (request.premierDon() != null) {
+            donneur.setPremierDon(request.premierDon());
+        }
 
         return toResponse(donneurRepository.save(donneur));
     }

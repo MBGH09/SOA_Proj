@@ -3,6 +3,7 @@ package com.service_donneurs.controller;
 import com.service_donneurs.dto.AjournementRequest;
 import com.service_donneurs.dto.AjournementResponse;
 import com.service_donneurs.service.AjournementService;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -32,6 +33,7 @@ public class AjournementController {
     }
 
     @PostMapping("/api/ajournements")
+    @ResponseStatus(HttpStatus.CREATED)
     public AjournementResponse create(
             @RequestBody AjournementRequest request) {
 

@@ -3,6 +3,7 @@ package com.service_donneurs.controller;
 import com.service_donneurs.dto.CreneauRequest;
 import com.service_donneurs.dto.CreneauResponse;
 import com.service_donneurs.service.CreneauService;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -29,6 +30,7 @@ public class CreneauController {
     }
 
     @PostMapping("/api/creneaux")
+    @ResponseStatus(HttpStatus.CREATED)
     public CreneauResponse create(
             @RequestBody CreneauRequest request) {
 

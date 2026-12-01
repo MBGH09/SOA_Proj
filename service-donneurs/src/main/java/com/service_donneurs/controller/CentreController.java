@@ -3,6 +3,7 @@ package com.service_donneurs.controller;
 import com.service_donneurs.dto.CentreRequest;
 import com.service_donneurs.dto.CentreResponse;
 import com.service_donneurs.service.CentreService;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -28,6 +29,7 @@ public class CentreController {
     }
 
     @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
     public CentreResponse create(@RequestBody CentreRequest request) {
         return centreService.create(request);
     }
