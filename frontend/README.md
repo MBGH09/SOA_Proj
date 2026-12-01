@@ -22,9 +22,10 @@ Design tokens: [`docs/tokens.md`](docs/tokens.md).
 | HTTP | `dio` | 5.11.1 |
 | Formatting | `intl` | 0.20.2 |
 
-The backend is not ready, so the app is **mock-first**: repositories are interfaces and a
-`MockApi` serves the demo seed from local JSON. Switching to the Gateway later is one flag
-(`--dart-define=USE_MOCKS=false`) plus one repository binding — no screen changes.
+The backend is consumed **per feature**: only the endpoints that exist in
+`develop` talk to the Gateway (donor registration and hospital requests). Every
+other screen still runs on the local demo fixtures. The switch is
+`--dart-define=USE_MOCKS=false` plus `LIVE_FEATURES` — no screen changes.
 
 ## Run
 
@@ -33,12 +34,26 @@ cd D:\Study\p\SOA_Proj\frontend
 flutter pub get
 
 # Mocks (default): no backend needed
-flutter run -d chrome --dart-define=USE_MOCKS=true
+flutter run -d chrome --web-port=3000 --dart-define=USE_MOCKS=true
 
 # Gateway: the whole stack must be up (Compose), CORS allows :3000
-flutter run -d chrome --dart-define=USE_MOCKS=false `
+flutter run -d chrome --web-port=3000 `
+  --dart-define=USE_MOCKS=false `
+  --dart-define=LIVE_FEATURES=donors,requests `
   --dart-define=API_BASE_URL=http://localhost:8080
 ```
+
+Live mode opens `/login`; the JWT role decides the area and the role switcher
+becomes **Sign out**. The accounts and the full manual script are in
+[`docs/live-backend-test.md`](docs/live-backend-test.md). That page also has a
+**no-PostgreSQL** option: the two live services can run on their H2 test
+database (`spring-boot:run -Dspring-boot.run.useTestClasspath=true`).
+
+The login page links to donor registration. Donor registration creates a donor
+record, **not login credentials**: the Gateway currently authenticates only
+its four configured demo users (`donor`, `staff`, `hopital`, `admin`). In mock
+mode, the login form is an offline demo and accepts one of those usernames with
+any non-empty password.
 
 Android: `flutter run -d <device-id>`. The 1440-wide web design is the primary demo target;
 the 390-wide mobile design is the same screens through a breakpoint.
@@ -50,18 +65,18 @@ Both values are read at build time from `--dart-define`; no URL is compiled into
 | Flag | Default | Meaning |
 |---|---|---|
 | `USE_MOCKS` | `true` | Serve every call from `lib/data/mock`. |
+| `LIVE_FEATURES` | `donors,requests` | Comma-separated features that use the Gateway when `USE_MOCKS=false`: `donors` (registration), `requests` (hospital requests). Opt-in only once a controller exists: `appointments`, `certificates`, `stock`, `visits`, `deferrals`. |
 | `API_BASE_URL` | `http://localhost:8080` | Gateway only — never a service directly. |
 | `HOSPITAL_ID` / `HOSPITAL_NAME` | demo hospital | Live hospital request identity. |
 | `CENTRE_ID` | `1` | Live staff centre identity. |
 
 The shared client is `lib/core/network/api_client.dart` (Dio, connect/receive
 timeouts, bearer token, standard error JSON → `ApiError`). `lib/data/remote/`
-holds the contract calls and the live repositories. Donor registration,
-eligibility, booking, hospital requests, stock reads, certificate verification
-and contract-supported visit mutations have live implementations. Unsupported
-operations return a visible 501 contract-gap error rather than falling back to
-fixtures. See [`docs/progress.md`](docs/progress.md) for the exact missing
-contract fields/endpoints.
+holds the contract calls and the live repositories. Live today: `POST
+/api/v1/auth/login`, donor registration and the hospital request
+create/list/read/update. Eligibility, booking, stock, certificates and visits
+stay on fixtures until their controllers are merged; the table in
+[`docs/live-backend-test.md`](docs/live-backend-test.md) is the verified list.
 
 ## Layout
 
@@ -162,7 +177,7 @@ still missing.
 ## Next steps
 
 1. Close the remaining frontend contract gaps (staff board, CIN lookup, appeal
-   fields, stock places/thresholds) and move those repositories to `USE_MOCKS=false`.
+   fields, stock places/thresholds) and add those features to `LIVE_FEATURES`.
 2. Add the live certificate list once `GET /dons?donneurId=` exists (study gap 1).
 3. Wire the SSE stock stream (`/api/v1/stock/niveaux/flux`) so H4 can replace
    the snapshot-only read in `stockSnapshotProvider`.

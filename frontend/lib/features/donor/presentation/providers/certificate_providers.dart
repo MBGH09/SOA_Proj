@@ -12,7 +12,7 @@ import '../../../../data/repositories/certificate_repository.dart';
 import '../../../../data/services/certificate_pdf_service.dart';
 
 final certificateRepositoryProvider = Provider<CertificateRepository>(
-  (ref) => AppConfig.useMocks
+  (ref) => !AppConfig.isLive('certificates')
       ? MockCertificateRepository()
       : LiveCertificateRepository(DonneursApi(ref.watch(apiClientProvider))),
 );
@@ -20,7 +20,7 @@ final certificateRepositoryProvider = Provider<CertificateRepository>(
 /// The PDF form of a certificate; the backend serves it from the same
 /// operation as the JSON one (`Accept: application/pdf`).
 final certificatePdfServiceProvider = Provider<CertificatePdfService>(
-  (ref) => AppConfig.useMocks
+  (ref) => !AppConfig.isLive('certificates')
       ? MockCertificatePdfService()
       : LiveCertificatePdfService(DonneursApi(ref.watch(apiClientProvider))),
 );

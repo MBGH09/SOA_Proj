@@ -114,6 +114,9 @@ class _RegisterDonorScreenState extends ConsumerState<RegisterDonorScreen> {
             ),
           );
       if (!mounted) return;
+      // The eligibility screen may have been visited before registering and
+      // cached the "no donor" fixture; read it again with the new donor.
+      ref.invalidate(eligibilityProvider);
       showAppSnack(
         context,
         'Account created. Next, check that you can donate.',

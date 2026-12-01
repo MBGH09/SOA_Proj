@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../app/theme/tokens/color_tokens.dart';
 import '../../../../app/theme/tokens/spacing_tokens.dart';
 import '../../../../app/theme/tokens/typography_tokens.dart';
+import '../../../../core/config/app_config.dart';
 import '../../../../core/errors/api_error.dart';
 import '../../../../core/providers/core_providers.dart';
 import '../../../../data/models/blood_request.dart';
@@ -628,31 +629,41 @@ class _CompensationCard extends StatelessWidget {
             const SizedBox(height: AppSpacing.lg),
             const Divider(height: 1, color: AppColors.outlineVariant),
             const SizedBox(height: AppSpacing.lg),
-            const _CardLabel('ADD A CERTIFICATE'),
-            const SizedBox(height: AppSpacing.sm),
-            AppTextField(
-              label: 'CERTIFICATE NUMBER',
-              controller: certificate,
-              hint: 'CERT-2026-000001',
-              errorText: certificateError,
-              onChanged: (_) => onChanged(),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            SizedBox(
-              width: wide ? 200 : double.infinity,
-              child: AppFilledButton(
-                label: adding ? 'Adding...' : 'Add certificate',
-                onPressed: adding ? null : onAdd,
-                height: wide ? 44 : 48,
+            if (!AppConfig.isLive('requests')) ...[
+              const _CardLabel('ADD A CERTIFICATE'),
+              const SizedBox(height: AppSpacing.sm),
+              AppTextField(
+                label: 'CERTIFICATE NUMBER',
+                controller: certificate,
+                hint: 'CERT-2026-000001',
+                errorText: certificateError,
+                onChanged: (_) => onChanged(),
               ),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              'A certificate counts once, so a number cannot be used twice.',
-              style: text.bodySmall?.copyWith(
-                color: AppColors.onSurfaceVariant,
+              const SizedBox(height: AppSpacing.md),
+              SizedBox(
+                width: wide ? 200 : double.infinity,
+                child: AppFilledButton(
+                  label: adding ? 'Adding...' : 'Add certificate',
+                  onPressed: adding ? null : onAdd,
+                  height: wide ? 44 : 48,
+                ),
               ),
-            ),
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                'A certificate counts once, so a number cannot be used twice.',
+                style: text.bodySmall?.copyWith(
+                  color: AppColors.onSurfaceVariant,
+                ),
+              ),
+            ] else
+              Text(
+                'Adding a certificate from the app needs '
+                'POST /demandes/{id}/compensations, which the Gateway does not '
+                'serve yet. The counter can still be corrected by hand.',
+                style: text.bodySmall?.copyWith(
+                  color: AppColors.onSurfaceVariant,
+                ),
+              ),
             if (request.compensationReceived > 0) ...[
               const SizedBox(height: AppSpacing.xs),
               TextButton(

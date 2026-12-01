@@ -1,7 +1,13 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/auth/auth_providers.dart';
+import '../../core/config/app_config.dart';
+import '../../core/constants/app_role.dart';
 import '../../features/admin/presentation/screens/admin_stock_screen.dart';
 import '../../features/admin/presentation/screens/stock_thresholds_screen.dart';
+import '../../features/auth/presentation/screens/login_screen.dart';
 import '../../features/centre/presentation/screens/donation_board_screen.dart';
 import '../../features/centre/presentation/screens/donation_visit_screen.dart';
 import '../../features/centre/presentation/screens/record_deferral_screen.dart';
@@ -24,14 +30,57 @@ import '../../shared/layouts/app_shell.dart';
 /// Every route points at a real screen. There is no placeholder branch: the
 /// review of S1-03/S1-06 requires the stock route to be reachable, so the donor
 /// "Stock" item reuses the live dashboard (H4) under the donor shell.
+///
+/// In mock mode the app opens on the donor area with the role switcher. In live
+/// mode (`USE_MOCKS=false`) `/login` is the only way in: the token decides the
+/// branch, and a signed-in role may only open its own area (admin excepted).
+final routerProvider = Provider<GoRouter>((ref) {
+  // The router is built once. Sign-in and sign-out wake it through a
+  // ChangeNotifier, so the login form keeps its error message while the
+  // redirect runs (rebuilding the router would recreate that screen).
+  final refresh = _RouterRefresh();
+  ref.onDispose(refresh.dispose);
+  ref.listen(authProvider, (_, _) => refresh.ping());
 
-final appRouter = GoRouter(
-  initialLocation: '/donor/appeals',
-  routes: [
-    ShellRoute(
-      builder: (context, state, child) =>
-          AppShell(location: state.uri.path, child: child),
-      routes: [
+  return GoRouter(
+    initialLocation: AppConfig.useMocks ? '/donor/appeals' : '/login',
+    refreshListenable: refresh,
+    redirect: (context, state) {
+      final session = ref.read(authProvider);
+      final atLogin = state.matchedLocation == '/login';
+
+      // Demo mode: every area stays reachable from the role switcher, so a
+      // demo sign-in only has to leave /login.
+      if (AppConfig.useMocks) {
+        if (session.isSignedIn && atLogin) return session.role.rootPath;
+        return null;
+      }
+
+      // Donor self-service is public on the Gateway (`POST /donneurs`), and
+      // eligibility is computed locally, so these two open without a token.
+      final publicDonor =
+          state.matchedLocation == '/donor/register' ||
+          state.matchedLocation == '/donor/eligibility';
+
+      if (!session.isSignedIn) {
+        if (atLogin || publicDonor) return null;
+        return '/login';
+      }
+      if (atLogin) return session.role.rootPath;
+      if (!session.role.canAccess(roleFromLocation(state.matchedLocation))) {
+        return session.role.rootPath;
+      }
+      return null;
+    },
+    routes: [
+      GoRoute(
+        path: '/login',
+        builder: (context, state) => const LoginScreen(),
+      ),
+      ShellRoute(
+        builder: (context, state, child) =>
+            AppShell(location: state.uri.path, child: child),
+        routes: [
         // Donor
         GoRoute(
           path: '/donor/appeals',
@@ -117,7 +166,13 @@ final appRouter = GoRouter(
           path: '/admin/stock',
           builder: (context, state) => const AdminStockScreen(),
         ),
-      ],
-    ),
-  ],
-);
+        ],
+      ),
+    ],
+  );
+});
+
+/// Wakes the router when the session changes, without rebuilding it.
+class _RouterRefresh extends ChangeNotifier {
+  void ping() => notifyListeners();
+}

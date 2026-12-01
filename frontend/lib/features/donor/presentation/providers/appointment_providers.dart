@@ -13,10 +13,10 @@ import '../../../../data/remote/donneurs_api.dart';
 import '../../../../data/remote/live_appointment_repository.dart';
 import '../../../../data/repositories/appointment_repository.dart';
 
-/// Centres, slots and appointments: mocks by default, the Gateway when
-/// `--dart-define=USE_MOCKS=false` (S1-02/S1-10).
+/// Centres, slots and appointments: local fixtures by default, the Gateway
+/// only for the features listed in [AppConfig.liveFeatures] (S1-02/S1-10).
 final appointmentRepositoryProvider = Provider<AppointmentRepository>((ref) {
-  if (AppConfig.useMocks) {
+  if (!AppConfig.isLive('appointments')) {
     return MockAppointmentRepository(clock: ref.watch(clockProvider));
   }
   return LiveAppointmentRepository(
