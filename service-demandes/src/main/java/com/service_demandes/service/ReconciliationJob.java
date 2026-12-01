@@ -203,6 +203,23 @@ public class ReconciliationJob {
                     log.info("Demande {} annulée — transition SATISFAITE ignorée", d.getId());
                     return;
                 }
+
+                // Récupérer la référence d'approvisionnement si elle manque encore (R18)
+                if (d.getReferenceApprovisionnement() == null) {
+                    try {
+                        Optional<ConsultationResultat> optConsultation = donStock.consulterReservation(d.getId());
+                        if (optConsultation.isPresent() && optConsultation.get().reference() != null) {
+                            d.setReferenceApprovisionnement(optConsultation.get().reference());
+                            log.debug("Référence d'approvisionnement persistée pour demande {} : {}",
+                                    d.getId(), d.getReferenceApprovisionnement());
+                        }
+                    } catch (DonStockIndisponibleException e) {
+                        log.warn("Impossible de récupérer la référence d'approvisionnement pour demande {} : Don & Stock indisponible",
+                                d.getId());
+                        // On continue la transition vers SATISFAITE même sans référence
+                    }
+                }
+
                 d.setStatut(StatutDemande.SATISFAITE);
                 demandes.save(d);
                 log.info("Demande {} passée en SATISFAITE par le job de réconciliation", d.getId());

@@ -1,6 +1,7 @@
 package com.service_demandes.service;
 
 import jakarta.annotation.PostConstruct;
+import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Profile;
@@ -38,6 +39,20 @@ public class StockBridgeServiceMock implements StockBridge {
     @PostConstruct
     void demarrer() {
         scheduler.scheduleAtFixedRate(this::envoyerMaj, 5, 5, TimeUnit.SECONDS);
+    }
+
+    @PreDestroy
+    void arreter() {
+        log.info("Arrêt du scheduler mock stock");
+        scheduler.shutdown();
+        try {
+            if (!scheduler.awaitTermination(2, TimeUnit.SECONDS)) {
+                scheduler.shutdownNow();
+            }
+        } catch (InterruptedException e) {
+            scheduler.shutdownNow();
+            Thread.currentThread().interrupt();
+        }
     }
 
     public SseEmitter souscrire(String lieuId) {
