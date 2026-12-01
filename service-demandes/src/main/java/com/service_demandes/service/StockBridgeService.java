@@ -60,8 +60,11 @@ public class StockBridgeService implements StockBridge {
 
     private final DonStockGrpcClient grpcClient;
 
-    /** Cache : clé = "lieuId|groupeSanguin|composant", valeur = dernier message reçu. */
-    private final Map<String, NiveauStockMessage> cache = new ConcurrentHashMap<>();
+    /** Entrée de cache : message proto + timestamp de réception. */
+    private record CachedMessage(NiveauStockMessage message, Instant timestamp) {}
+
+    /** Cache : clé = "lieuId|groupeSanguin|composant", valeur = dernier message reçu avec son timestamp. */
+    private final Map<String, CachedMessage> cache = new ConcurrentHashMap<>();
 
     /** Clients SSE actuellement connectés avec leurs filtres. */
     private record EmitterEntry(SseEmitter emitter, String lieuId, String groupeSanguin) {}
@@ -118,9 +121,10 @@ public class StockBridgeService implements StockBridge {
 
     private void surMessage(NiveauStockMessage msg) {
         String cle = cle(msg);
-        cache.put(cle, msg);
+        Instant maintenant = Instant.now();
+        cache.put(cle, new CachedMessage(msg, maintenant));
         backoffMs = BACKOFF_MIN_MS;   // reset backoff après un message réussi
-        diffuserAuxClients(msg);
+        diffuserAuxClients(msg, maintenant);
     }
 
     private void surErreurStream(Throwable t) {
@@ -160,12 +164,12 @@ public class StockBridgeService implements StockBridge {
         emitter.onError(e -> retirer(emitter));
 
         // Snapshot initial du cache
-        List<NiveauStockMessage> snapshot = obtenirCache(lieuId, groupeSanguin);
+        List<CachedMessage> snapshot = obtenirCache(lieuId, groupeSanguin);
         try {
-            for (NiveauStockMessage msg : snapshot) {
+            for (CachedMessage cached : snapshot) {
                 emitter.send(SseEmitter.event()
                         .name("niveau")
-                        .data(niveauStockVersMap(msg)));
+                        .data(niveauStockVersMap(cached.message(), cached.timestamp())));
             }
         } catch (IOException e) {
             retirer(emitter);
@@ -193,14 +197,14 @@ public class StockBridgeService implements StockBridge {
         }
 
         return cache.values().stream()
-                .filter(msg -> lieuId == null || lieuId.isBlank() || lieuId.equals(msg.getLieuId()))
-                .filter(msg -> groupeStr == null || groupeStr.isBlank()
-                        || groupeStr.equalsIgnoreCase(msg.getGroupeSanguin().name()))
+                .filter(cached -> lieuId == null || lieuId.isBlank() || lieuId.equals(cached.message().getLieuId()))
+                .filter(cached -> groupeStr == null || groupeStr.isBlank()
+                        || groupeStr.equalsIgnoreCase(cached.message().getGroupeSanguin().name()))
                 .sorted(java.util.Comparator
-                        .comparing(NiveauStockMessage::getLieuId)
-                        .thenComparing(m -> m.getGroupeSanguin().name())
-                        .thenComparing(m -> m.getComposant().name()))
-                .map(this::niveauStockVersMap)
+                        .comparing((CachedMessage c) -> c.message().getLieuId())
+                        .thenComparing(c -> c.message().getGroupeSanguin().name())
+                        .thenComparing(c -> c.message().getComposant().name()))
+                .map(cached -> niveauStockVersMap(cached.message(), cached.timestamp()))
                 .toList();
     }
 
@@ -213,15 +217,15 @@ public class StockBridgeService implements StockBridge {
     // Helpers privés
     // -------------------------------------------------------------------------
 
-    private List<NiveauStockMessage> obtenirCache(String lieuId, String groupeSanguin) {
+    private List<CachedMessage> obtenirCache(String lieuId, String groupeSanguin) {
         return cache.values().stream()
-                .filter(msg -> lieuId == null || lieuId.isBlank() || lieuId.equals(msg.getLieuId()))
-                .filter(msg -> groupeSanguin == null || groupeSanguin.isBlank()
-                        || groupeSanguin.equalsIgnoreCase(msg.getGroupeSanguin().name()))
+                .filter(cached -> lieuId == null || lieuId.isBlank() || lieuId.equals(cached.message().getLieuId()))
+                .filter(cached -> groupeSanguin == null || groupeSanguin.isBlank()
+                        || groupeSanguin.equalsIgnoreCase(cached.message().getGroupeSanguin().name()))
                 .toList();
     }
 
-    private void diffuserAuxClients(NiveauStockMessage msg) {
+    private void diffuserAuxClients(NiveauStockMessage msg, Instant timestamp) {
         List<EmitterEntry> mortes = new ArrayList<>();
         synchronized (emitters) {
             for (EmitterEntry entry : emitters) {
@@ -237,7 +241,7 @@ public class StockBridgeService implements StockBridge {
                 try {
                     entry.emitter().send(SseEmitter.event()
                             .name("niveau")
-                            .data(niveauStockVersMap(msg)));
+                            .data(niveauStockVersMap(msg, timestamp)));
                 } catch (IOException e) {
                     mortes.add(entry);
                 }
@@ -290,8 +294,11 @@ public class StockBridgeService implements StockBridge {
      * L'ajout du seuil réel au proto {@code NiveauStockMessage} est une évolution future.
      * {@code timestamp} est l'instant de réception du message par ce pont.
      * </p>
+     *
+     * @param msg       le message proto reçu du stream gRPC
+     * @param timestamp l'instant de réception du message (préservé depuis le cache)
      */
-    private Map<String, Object> niveauStockVersMap(NiveauStockMessage msg) {
+    private Map<String, Object> niveauStockVersMap(NiveauStockMessage msg, Instant timestamp) {
         // Estimation du seuil d'alerte basée sur le niveau et la quantité disponible
         int disponible = msg.getDisponible();
         int seuilEstime;
@@ -320,7 +327,7 @@ public class StockBridgeService implements StockBridge {
         map.put("seuilAlerte",   seuilEstime);
         map.put("seuilAlerteEstime", true);  // Indique que seuilAlerte est une estimation, pas la valeur réelle
         map.put("niveau",        msg.getNiveau().name());
-        map.put("timestamp",     Instant.now().toString());
+        map.put("timestamp",     timestamp.toString());
         return map;
     }
 }
