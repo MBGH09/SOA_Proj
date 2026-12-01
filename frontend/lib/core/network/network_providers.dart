@@ -10,5 +10,10 @@ import 'api_client.dart';
 /// watches this provider is rebuilt with the new bearer header.
 final apiClientProvider = Provider<ApiClient>((ref) {
   final token = ref.watch(authProvider.select((state) => state.token));
-  return ApiClient(token: token);
+  return ApiClient(
+    token: token,
+    onUnauthorized: token == null
+        ? null
+        : () => ref.read(authProvider.notifier).signOut(),
+  );
 });

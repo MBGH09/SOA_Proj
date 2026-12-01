@@ -14,7 +14,7 @@ import '../errors/api_error.dart';
 /// Tests subclass it and override [get] / [post] / [patch], so a repository can
 /// be checked without a network.
 class ApiClient {
-  ApiClient({Dio? dio, String? baseUrl, this.token})
+  ApiClient({Dio? dio, String? baseUrl, this.token, this.onUnauthorized})
     : baseUrl = baseUrl ?? AppConfig.apiBaseUrl,
       _dio = dio ?? Dio();
 
@@ -23,6 +23,13 @@ class ApiClient {
 
   /// Kept in memory only (S1-09); sending it is the client's job.
   String? token;
+
+  /// Called when an authenticated request is rejected with 401.
+  ///
+  /// The app uses this to clear its in-memory session. The failed request still
+  /// throws [ApiError], so screens can show their usual error state as routing
+  /// sends the user back to sign in.
+  final void Function()? onUnauthorized;
 
   Map<String, String> _headers({String accept = 'application/json'}) => {
     'Accept': accept,
@@ -62,6 +69,7 @@ class ApiClient {
       );
       return response.data ?? const <int>[];
     } on DioException catch (error) {
+      _expireSessionIfUnauthorized(error.response?.statusCode);
       throw _asApiError(
         error.response?.statusCode ?? _statusFor(error.type),
         error.response?.data,
@@ -94,6 +102,7 @@ class ApiClient {
       );
       final status = response.statusCode ?? 0;
       if (status >= 400) {
+        _expireSessionIfUnauthorized(status);
         throw _asApiError(status, response.data);
       }
       return response.data;
@@ -104,6 +113,10 @@ class ApiClient {
         fallback: error.message,
       );
     }
+  }
+
+  void _expireSessionIfUnauthorized(int? status) {
+    if (status == 401 && token != null) onUnauthorized?.call();
   }
 
   /// A timeout is a 504; anything else that never reached a service is a 503.
