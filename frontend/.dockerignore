@@ -1,0 +1,14 @@
+.dart_tool
+build
+.idea
+.vscode
+android
+ios
+macos
+windows
+linux
+test
+integration_test
+*.iml
+.git
+*.md

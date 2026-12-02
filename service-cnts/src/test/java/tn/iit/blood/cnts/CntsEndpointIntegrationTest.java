@@ -310,4 +310,75 @@ class CntsEndpointIntegrationTest {
                 .orElseThrow()
                 .getQuantite();
     }
+
+    // =========================================================================
+    // S5-09 — Simulation interceptor
+    // Uses @Nested + @TestPropertySource at class level (correct Spring usage).
+    // @TestPropertySource on a @Test method has no effect in Spring Boot Test.
+    // =========================================================================
+
+    /**
+     * fail-rate=1.0 : every request must receive a Server-Fault.
+     * The fault is injected by CntsSimulationInterceptor before reaching the endpoint.
+     */
+    @org.junit.jupiter.api.Nested
+    @SpringBootTest
+    @ActiveProfiles("h2")
+    @org.springframework.test.context.TestPropertySource(properties = {
+            "cnts.fail-rate=1.0",
+            "cnts.latency-ms=0"
+    })
+    class SimulationFailRateTests {
+
+        @Autowired
+        private ApplicationContext applicationContext;
+
+        @Test
+        void simulation_failRateOne_returnsServerFault() {
+            MockWebServiceClient.createClient(applicationContext)
+                .sendRequest(RequestCreators.withPayload(new StringSource("""
+                        <tns:enregistrerPrelevementRequest xmlns:tns="%s">
+                            <tns:donIdLocal>DON-SIM-FAULT</tns:donIdLocal>
+                            <tns:groupeSanguin>O_POS</tns:groupeSanguin>
+                            <tns:volumeMl>450</tns:volumeMl>
+                            <tns:centreId>CRTS-SFAX</tns:centreId>
+                            <tns:datePrelevement>2026-11-01</tns:datePrelevement>
+                        </tns:enregistrerPrelevementRequest>
+                        """.formatted("http://iit.tn/soa/cnts"))))
+                .andExpect(ResponseMatchers.serverOrReceiverFault());
+        }
+    }
+
+    /**
+     * latency-ms=10 : artificial delay must not break normal dispatching.
+     */
+    @org.junit.jupiter.api.Nested
+    @SpringBootTest
+    @ActiveProfiles("h2")
+    @org.springframework.test.context.TestPropertySource(properties = {
+            "cnts.fail-rate=0.0",
+            "cnts.latency-ms=10"
+    })
+    class SimulationLatencyTests {
+
+        @Autowired
+        private ApplicationContext applicationContext;
+
+        @Test
+        void simulation_latencyEnabled_requestStillSucceeds() {
+            MockWebServiceClient.createClient(applicationContext)
+                .sendRequest(RequestCreators.withPayload(new StringSource("""
+                        <tns:enregistrerPrelevementRequest xmlns:tns="%s">
+                            <tns:donIdLocal>DON-SIM-LATENCY</tns:donIdLocal>
+                            <tns:groupeSanguin>A_POS</tns:groupeSanguin>
+                            <tns:volumeMl>450</tns:volumeMl>
+                            <tns:centreId>CRTS-SFAX</tns:centreId>
+                            <tns:datePrelevement>2026-11-01</tns:datePrelevement>
+                        </tns:enregistrerPrelevementRequest>
+                        """.formatted("http://iit.tn/soa/cnts"))))
+                .andExpect(ResponseMatchers.noFault())
+                .andExpect(ResponseMatchers.xpath(
+                    "//*[local-name()='statut'][text()='QUALIFICATION_EN_COURS']").exists());
+        }
+    }
 }

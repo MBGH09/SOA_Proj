@@ -243,6 +243,7 @@ message NiveauStockMessage {
   int32         reserve       = 6;
   int32         en_transit    = 7;
   Niveau        niveau        = 8;
+  int32         seuil_alerte   = 9;
 
   // Available pouches for this (lieu, groupe, composant) — the "quantite" of
   // the study's NiveauStock table (currently the entity's disponible column).

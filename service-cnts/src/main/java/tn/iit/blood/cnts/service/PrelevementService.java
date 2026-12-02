@@ -13,6 +13,7 @@ import tn.iit.blood.cnts.ws.generated.EnregistrerPrelevementResponse;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -22,6 +23,10 @@ public class PrelevementService {
 
     @Value("${cnts.volume-prelevement-ml:450}")
     private int volumeAttenu;
+
+    /** Valeurs autorisées pour le groupe sanguin (R10). */
+    private static final Set<String> GROUPES_VALIDES = Set.of(
+            "A_POS", "A_NEG", "B_POS", "B_NEG", "AB_POS", "AB_NEG", "O_POS", "O_NEG");
 
     @Transactional
     public EnregistrerPrelevementResponse enregistrer(EnregistrerPrelevementRequest req) {
@@ -40,9 +45,12 @@ public class PrelevementService {
                     "Volume invalide : attendu " + volumeAttenu + " ml, reçu " + req.getVolumeMl() + " ml");
         }
 
-        // R10 — Blood group must be known (XSD enum enforced upstream by JAXB, extra guard)
-        if (req.getGroupeSanguin() == null) {
-            throw new PrelevementInvalideException("Groupe sanguin inconnu");
+        // R10 — groupeSanguin is xs:string so unknown values reach this service
+        // and come back as PrelevementInvalideFault.
+        String groupe = req.getGroupeSanguin();
+        if (groupe == null || !GROUPES_VALIDES.contains(groupe)) {
+            throw new PrelevementInvalideException(
+                    "Groupe sanguin inconnu ou invalide : " + groupe);
         }
 
         // Date must not be in the future
@@ -60,7 +68,7 @@ public class PrelevementService {
         PrelevementDeclare p = new PrelevementDeclare();
         p.setNumeroDonNational(numeroDonNational);
         p.setDonIdLocal(req.getDonIdLocal());
-        p.setGroupeSanguin(req.getGroupeSanguin().value());
+        p.setGroupeSanguin(groupe);
         p.setVolumeMl(req.getVolumeMl());
         p.setCentreId(req.getCentreId());
         p.setDatePrelevement(datePrelev);
@@ -70,8 +78,7 @@ public class PrelevementService {
             prelevementRepo.save(p);
             return toResponse(p);
         } catch (DataIntegrityViolationException e) {
-            // R18 — Concurrent duplicate insert: another thread inserted the same donIdLocal
-            // just before us. Reload and return the existing record instead of failing.
+            // R18 — Concurrent duplicate insert: reload the existing record
             return prelevementRepo.findByDonIdLocal(req.getDonIdLocal())
                     .map(this::toResponse)
                     .orElseThrow(() -> new PrelevementInvalideException("Erreur inattendue lors de l'enregistrement"));

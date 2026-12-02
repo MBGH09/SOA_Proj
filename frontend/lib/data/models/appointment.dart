@@ -57,7 +57,14 @@ class Appointment {
   final String id;
   final String centreName;
   final CentreKind centreKind;
-  final DateTime startsAt;
+
+  /// When the slot starts, or null when the contract answer does not carry it
+  /// and the slot is outside the local cache.
+  ///
+  /// `RendezVous` has `creneauId` but no `debut`/`fin`, so an old appointment
+  /// cannot always be dated. A null here means "unknown": the screens say so
+  /// instead of pretending the donation happened today.
+  final DateTime? startsAt;
   final BookingChannel channel;
 
   /// `Whole blood`, `Plasma`, `Platelets`.
@@ -86,8 +93,7 @@ class Appointment {
       : channel.label;
 
   /// `Whole blood · 450 ml · reference RDV-2026-0442 · booked online` (web).
-  String get metaLine =>
-      '${componentLine()} · reference $id · $sourceLabel';
+  String get metaLine => '${componentLine()} · reference $id · $sourceLabel';
 
   /// `Whole blood · 450 ml · RDV-2026-0442` (mobile).
   String get metaLineMobile => '${componentLine()} · $id';
@@ -96,7 +102,9 @@ class Appointment {
     id: json['id'] as String,
     centreName: json['centreName'] as String,
     centreKind: CentreKind.fromApi(json['centreKind'] as String),
-    startsAt: DateTime.parse(json['startsAt'] as String),
+    startsAt: json['startsAt'] == null
+        ? null
+        : DateTime.parse(json['startsAt'] as String),
     channel: BookingChannel.fromApi(json['channel'] as String),
     component: json['component'] as String,
     status: AppointmentStatus.fromApi(json['status'] as String),

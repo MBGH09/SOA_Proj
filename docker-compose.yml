@@ -154,7 +154,7 @@ services:
       CRENEAU_CAPACITE_DEFAUT: ${CRENEAU_CAPACITE_DEFAUT:-4}
       RETRY_JOBS_INTERVAL_SEC: ${RETRY_JOBS_INTERVAL_SEC:-60}
       GRPC_DEADLINE_MS: ${GRPC_DEADLINE_MS:-2000}
-      DON_STOCK_GRPC_TARGET: ${DON_STOCK_GRPC_TARGET:-static://service-don-stock:9090}
+      DON_STOCK_GRPC_TARGET: ${DON_STOCK_GRPC_TARGET:-service-don-stock:9090}
     networks: [bloodnet]
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:$$SERVER_PORT/actuator/health | grep -q UP"]
@@ -184,7 +184,7 @@ services:
       COMPENSATION_MAX: ${COMPENSATION_MAX:-3}
       GRPC_DEADLINE_MS: ${GRPC_DEADLINE_MS:-2000}
       RETRY_JOBS_INTERVAL_SEC: ${RETRY_JOBS_INTERVAL_SEC:-60}
-      DON_STOCK_GRPC_TARGET: ${DON_STOCK_GRPC_TARGET:-static://service-don-stock:9090}
+      DON_STOCK_GRPC_TARGET: ${DON_STOCK_GRPC_TARGET:-service-don-stock:9090}
       DONNEURS_URL: ${DONNEURS_URL:-http://service-donneurs:8081}
     networks: [bloodnet]
     healthcheck:
@@ -234,6 +234,31 @@ services:
       timeout: 3s
       retries: 12
       start_period: 40s
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        USE_MOCKS: ${USE_MOCKS:-false}
+        API_BASE_URL: ${API_BASE_URL:-http://localhost:8080}
+        HOSPITAL_ID: ${HOSPITAL_ID:-HOP-SFX-01}
+        HOSPITAL_NAME: ${HOSPITAL_NAME:-CHU Habib Bourguiba Sfax}
+        CENTRE_ID: ${CENTRE_ID:-1}
+    container_name: frontend
+    restart: unless-stopped
+    depends_on:
+      gateway:
+        condition: service_healthy
+    ports:
+      - "${FRONTEND_PORT:-3000}:3000"
+    networks: [bloodnet]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:3000/ | grep -q html"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 10s
 
 volumes:
   donneurs-db-data:

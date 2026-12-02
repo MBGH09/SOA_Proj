@@ -1,6 +1,11 @@
 FROM maven:3.9-eclipse-temurin-21 AS build
 WORKDIR /workspace
 
+# Copier le contrat proto AVANT les sources du service :
+# le plugin protobuf lit contracts/proto au moment de la compilation
+# et génère les stubs gRPC dont DonStockGrpcClient a besoin.
+COPY contracts ./contracts
+
 COPY service-demandes/pom.xml service-demandes/pom.xml
 COPY service-demandes/src service-demandes/src
 

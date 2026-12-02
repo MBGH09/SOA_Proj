@@ -14,7 +14,7 @@ public class BloodRulesProperties {
     private int creneauCapaciteDefaut = 4;
     private int retryJobsIntervalSec = 60;
     private int grpcDeadlineMs = 2000;
-    private String donStockGrpcTarget = "static://service-don-stock:9090";
+    private String donStockGrpcTarget = "service-don-stock:9090";
 
     public int getAgeMin() {
         return ageMin;

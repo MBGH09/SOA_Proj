@@ -250,6 +250,22 @@ paths:
   /demandes/{id}/compensations:
     parameters:
       - $ref: '#/components/parameters/DemandeId'
+    get:
+      tags: [Compensations]
+      operationId: listerCompensations
+      summary: Lister les compensations d'une demande
+      description: Retourne toutes les compensations enregistrées pour la demande (D7).
+      responses:
+        '200':
+          description: Liste des compensations.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Compensation'
+        '404':
+          $ref: '#/components/responses/NonTrouve'
     post:
       tags: [Compensations]
       operationId: enregistrerCompensation
@@ -358,6 +374,19 @@ paths:
         schema:
           type: string
           format: uuid
+    get:
+      tags: [Appels]
+      operationId: lireAppel
+      summary: Lire un appel public
+      responses:
+        '200':
+          description: L'appel.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppelDon'
+        '404':
+          $ref: '#/components/responses/NonTrouve'
     patch:
       tags: [Appels]
       operationId: fermerAppel
@@ -703,10 +732,16 @@ components:
 
     NiveauStock:
       type: object
-      required: [lieuId, groupeSanguin, composant, quantite, seuilAlerte, niveau, timestamp]
+      required: [lieuId, lieuNom, groupeSanguin, composant, quantite, seuilAlerte, niveau, timestamp]
       properties:
         lieuId:
           type: string
+          description: Identifiant du lieu (hôpital, CRTS ou CNTS).
+          example: HOP-SFX-01
+        lieuNom:
+          type: string
+          description: Nom lisible du lieu.
+          example: CHU Habib Bourguiba Sfax
         groupeSanguin:
           $ref: '#/components/schemas/GroupeSanguin'
         composant:
@@ -714,14 +749,19 @@ components:
         quantite:
           type: integer
           minimum: 0
+          description: Nombre de poches disponibles.
         seuilAlerte:
           type: integer
           minimum: 0
+          description: |
+            Seuil d'alerte en poches, fourni par service-don-stock.
+            Utilisé pour calculer le niveau (BAS/MOYEN/HAUT).
         niveau:
           $ref: '#/components/schemas/NiveauAlerte'
         timestamp:
           type: string
           format: date-time
+          description: Instant de réception du message gRPC par le pont (pas l'instant de sérialisation).
 
     Erreur:
       type: object
