@@ -146,12 +146,43 @@ paths:
               schema:
                 $ref: "#/components/schemas/EligibilityResponse"
 
-  /api/ajournements:
+  /api/v1/donneurs/{donneurId}/ajournements:
+
+    get:
+      tags: [Ajournements]
+      summary: Historique des ajournements d'un donneur
+      operationId: getAjournementsDonneur
+
+      parameters:
+        - name: donneurId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+
+      responses:
+        "200":
+          description: Historique des ajournements
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Ajournement"
 
     post:
       tags: [Ajournements]
-      summary: Créer un ajournement
+      summary: Créer un ajournement pour un donneur
       operationId: createAjournement
+
+      parameters:
+        - name: donneurId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
 
       requestBody:
         required: true
@@ -163,16 +194,30 @@ paths:
       responses:
         "201":
           description: Ajournement créé
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ajournement"
+        "400":
+          description: Requête invalide
+        "404":
+          description: Donneur introuvable
 
-  /api/donneurs/{id}/ajournements:
+  /api/v1/donneurs/{donneurId}/ajournements/{ajournementId}:
 
-    get:
+    delete:
       tags: [Ajournements]
-      summary: Historique des ajournements d'un donneur
-      operationId: getAjournementsDonneur
+      summary: Supprimer un ajournement du donneur
+      operationId: deleteAjournement
 
       parameters:
-        - name: id
+        - name: donneurId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+        - name: ajournementId
           in: path
           required: true
           schema:
@@ -180,8 +225,10 @@ paths:
             format: int64
 
       responses:
-        "200":
-          description: Historique des ajournements
+        "204":
+          description: Ajournement supprimé
+        "404":
+          description: Ajournement introuvable
 
   /api/v1/centres:
 
@@ -407,6 +454,105 @@ paths:
         "200":
           description: Don trouvé
 
+  /api/v1/dons/{id}/entretien:
+
+    post:
+      tags: [Dons]
+      summary: Enregistrer l'entretien médical
+      operationId: enregistrerEntretienDon
+
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EntretienRequest"
+
+      responses:
+        "201":
+          description: Entretien enregistré
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Don"
+        "400":
+          description: Décision ou mesures invalides
+        "409":
+          description: Étape précédente invalide
+
+  /api/v1/dons/{id}/prelevement:
+
+    post:
+      tags: [Dons]
+      summary: Enregistrer le prélèvement
+      operationId: enregistrerPrelevementDon
+
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PrelevementRequest"
+
+      responses:
+        "201":
+          description: Prélèvement enregistré
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Don"
+        "400":
+          description: Volume ou durée invalide
+        "409":
+          description: Étape précédente invalide
+
+  /api/v1/dons/{id}/repos:
+
+    post:
+      tags: [Dons]
+      summary: Enregistrer le repos après le prélèvement
+      operationId: enregistrerReposDon
+
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReposRequest"
+
+      responses:
+        "201":
+          description: Repos enregistré, visite terminée
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Don"
+        "400":
+          description: Durée de repos invalide
+        "409":
+          description: Repos minimum non atteint ou étape invalide
+
   /api/v1/dons/{id}/etapes:
 
     get:
@@ -581,11 +727,30 @@ components:
         motif:
           type: string
 
+    Ajournement:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        donneurId:
+          type: integer
+          format: int64
+        motif:
+          type: string
+        dateDebut:
+          type: string
+          format: date
+        dateFin:
+          type: string
+          format: date
+
     AjournementRequest:
       type: object
       properties:
         donneurId:
           type: integer
+          format: int64
         motif:
           type: string
         dateDebut:
@@ -698,4 +863,70 @@ components:
         centreId:
           type: integer
         rendezVousId:
+          type: integer
+
+    Don:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        donneur:
+          $ref: "#/components/schemas/Donneur"
+        centre:
+          $ref: "#/components/schemas/Centre"
+        rendezVous:
+          type: object
+          nullable: true
+        etape:
+          type: string
+          enum: [ACCUEIL, ENTRETIEN_MEDICAL, PRELEVEMENT, REPOS, TERMINE, REFUSE]
+        decision:
+          type: string
+          enum: [APTE, INAPTE]
+          nullable: true
+        statutSynchro:
+          type: string
+          enum: [A_SYNCHRONISER, SYNCHRONISE]
+        numeroDonNational:
+          type: string
+          nullable: true
+        certificatStatut:
+          type: string
+          enum: [A_EMETTRE, EMIS]
+        numeroCertificat:
+          type: string
+          nullable: true
+        dateCertificat:
+          type: string
+          format: date
+          nullable: true
+
+    EntretienRequest:
+      type: object
+      required: [decision]
+      properties:
+        tension:
+          type: string
+        hemoglobine:
+          type: number
+          format: double
+        decision:
+          type: string
+          enum: [APTE, INAPTE]
+
+    PrelevementRequest:
+      type: object
+      required: [volume]
+      properties:
+        volume:
+          type: integer
+        dureeMinutes:
+          type: integer
+
+    ReposRequest:
+      type: object
+      required: [dureeMinutes]
+      properties:
+        dureeMinutes:
           type: integer

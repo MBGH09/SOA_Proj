@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 @RestController
+@RequestMapping("/api/v1/donneurs/{donneurId}/ajournements")
 public class AjournementController {
 
     private final AjournementService ajournementService;
@@ -19,32 +20,34 @@ public class AjournementController {
         this.ajournementService = ajournementService;
     }
 
-    @GetMapping("/api/ajournements")
-    public List<AjournementResponse> getAll() {
-        return ajournementService.getAll();
-    }
-
-    @GetMapping("/api/donneurs/{id}/ajournements")
+    @GetMapping
     public List<AjournementResponse> getByDonneur(
-            @PathVariable Long id) {
+            @PathVariable Long donneurId,
+            @RequestHeader(name = "X-User-Id", required = false) String userId,
+            @RequestHeader(name = "X-User-Role", required = false) String userRole) {
 
         return ajournementService
-                .getByDonneur(id);
+                .getByDonneur(donneurId, userId, userRole);
     }
 
-    @PostMapping("/api/ajournements")
+    @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public AjournementResponse create(
-            @RequestBody AjournementRequest request) {
+            @PathVariable Long donneurId,
+            @RequestBody AjournementRequest request,
+            @RequestHeader(name = "X-User-Role", required = false) String userRole) {
 
         return ajournementService
-                .create(request);
+                .create(donneurId, request, userRole);
     }
 
-    @DeleteMapping("/api/ajournements/{id}")
+    @DeleteMapping("/{ajournementId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(
-            @PathVariable Long id) {
+            @PathVariable Long donneurId,
+            @PathVariable Long ajournementId,
+            @RequestHeader(name = "X-User-Role", required = false) String userRole) {
 
-        ajournementService.delete(id);
+        ajournementService.delete(donneurId, ajournementId, userRole);
     }
 }

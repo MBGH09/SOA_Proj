@@ -2,6 +2,7 @@ package com.service_donneurs.service;
 
 import com.service_donneurs.dto.DonneurRequest;
 import com.service_donneurs.dto.DonneurResponse;
+import com.service_donneurs.config.DonorIdentityProperties;
 import com.service_donneurs.model.Donneur;
 import com.service_donneurs.repository.DonneurRepository;
 import org.springframework.stereotype.Service;
@@ -13,9 +14,13 @@ import java.util.List;
 public class DonneurService {
 
     private final DonneurRepository donneurRepository;
+    private final DonorIdentityProperties donorIdentity;
 
-    public DonneurService(DonneurRepository donneurRepository) {
+    public DonneurService(
+            DonneurRepository donneurRepository,
+            DonorIdentityProperties donorIdentity) {
         this.donneurRepository = donneurRepository;
+        this.donorIdentity = donorIdentity;
     }
 
     public List<DonneurResponse> getAll() {
@@ -73,10 +78,16 @@ public class DonneurService {
                 donneurRepository.save(donneur));
     }
 
-    public DonneurResponse update(Long id, DonneurRequest request) {
+    public DonneurResponse update(
+            Long id,
+            DonneurRequest request,
+            String userId,
+            String userRole) {
 
         Donneur donneur = donneurRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Donneur introuvable"));
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Donneur introuvable"));
+        requireMutationAccess(donneur.getId(), userId, userRole);
 
         donneur.setNom(request.nom());
         donneur.setPrenom(request.prenom());
@@ -96,8 +107,24 @@ public class DonneurService {
         return toResponse(donneurRepository.save(donneur));
     }
 
-    public void delete(Long id) {
-        donneurRepository.deleteById(id);
+    public void delete(Long id, String userId, String userRole) {
+        Donneur donneur = donneurRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Donneur introuvable"));
+        requireMutationAccess(donneur.getId(), userId, userRole);
+        donneurRepository.delete(donneur);
+    }
+
+    private void requireMutationAccess(Long donneurId, String userId, String userRole) {
+        boolean staff = "STAFF_CENTRE".equalsIgnoreCase(userRole)
+                || "ADMIN".equalsIgnoreCase(userRole);
+        boolean owner = "DONOR".equalsIgnoreCase(userRole)
+                && donorIdentity.matchesDonor(userId, donneurId);
+        if (!staff && !owner) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Modification du donneur interdite");
+        }
     }
 
     private DonneurResponse toResponse(Donneur donneur) {

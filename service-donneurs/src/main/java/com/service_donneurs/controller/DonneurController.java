@@ -41,16 +41,20 @@ public DonneurResponse create(
     @PutMapping("/{id}")
     public DonneurResponse update(
             @PathVariable Long id,
-            @RequestBody DonneurRequest request) {
+            @RequestBody DonneurRequest request,
+            @RequestHeader(name = "X-User-Id", required = false) String userId,
+            @RequestHeader(name = "X-User-Role", required = false) String userRole) {
 
-        return donneurService.update(id, request);
+        return donneurService.update(id, request, userId, userRole);
     }
 
     @DeleteMapping("/{id}")
     public void delete(
-            @PathVariable Long id) {
+            @PathVariable Long id,
+            @RequestHeader(name = "X-User-Id", required = false) String userId,
+            @RequestHeader(name = "X-User-Role", required = false) String userRole) {
 
-        donneurService.delete(id);
+        donneurService.delete(id, userId, userRole);
     }
 
   

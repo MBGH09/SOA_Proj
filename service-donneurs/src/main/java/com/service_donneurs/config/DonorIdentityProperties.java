@@ -24,4 +24,13 @@ public class DonorIdentityProperties {
     public void setDemoDonorId(Long demoDonorId) {
         this.demoDonorId = demoDonorId;
     }
+
+    public boolean matchesDonor(String userId, Long donorId) {
+        return userId != null
+                && donorId != null
+                && (userId.equals(String.valueOf(donorId))
+                        || (userId.equals(demoDonorSubject)
+                                && demoDonorId != null
+                                && demoDonorId.equals(donorId)));
+    }
 }

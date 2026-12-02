@@ -136,11 +136,8 @@ public class CertificatService {
 
     private boolean isAuthorized(Don don, String userId, String userRole) {
         boolean owner = "DONOR".equalsIgnoreCase(userRole)
-                && userId != null
                 && don.getDonneur() != null
-                && (userId.equals(String.valueOf(don.getDonneur().getId()))
-                        || (userId.equals(donorIdentity.getDemoDonorSubject())
-                                && donorIdentity.getDemoDonorId().equals(don.getDonneur().getId())));
+                && donorIdentity.matchesDonor(userId, don.getDonneur().getId());
         boolean staff = "STAFF_CENTRE".equalsIgnoreCase(userRole)
                 || "ADMIN".equalsIgnoreCase(userRole);
         return owner || staff;

@@ -36,6 +36,7 @@ public class DonController {
     }
 
     @PostMapping("/{id}/entretien")
+    @ResponseStatus(HttpStatus.CREATED)
     public Don entretien(
             @PathVariable Long id,
             @RequestBody EntretienRequest request) {
@@ -44,6 +45,7 @@ public class DonController {
     }
 
     @PostMapping("/{id}/prelevement")
+    @ResponseStatus(HttpStatus.CREATED)
     public Don prelevement(
             @PathVariable Long id,
             @RequestBody PrelevementRequest request) {
@@ -52,6 +54,7 @@ public class DonController {
     }
 
     @PostMapping("/{id}/repos")
+    @ResponseStatus(HttpStatus.CREATED)
     public Don repos(
             @PathVariable Long id,
             @RequestBody ReposRequest request) {

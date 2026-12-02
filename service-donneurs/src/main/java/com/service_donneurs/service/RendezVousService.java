@@ -3,6 +3,7 @@ package com.service_donneurs.service;
 import com.service_donneurs.dto.EligibilityResponse;
 import com.service_donneurs.dto.RendezVousRequest;
 import com.service_donneurs.dto.RendezVousResponse;
+import com.service_donneurs.config.DonorIdentityProperties;
 import com.service_donneurs.model.Centre;
 import com.service_donneurs.model.Creneau;
 import com.service_donneurs.model.Donneur;
@@ -29,6 +30,7 @@ public class RendezVousService {
     private final CreneauRepository creneauRepository;
     private final EligibilityService eligibilityService;
     private final AjournementRepository ajournementRepository;
+    private final DonorIdentityProperties donorIdentity;
 
     public RendezVousService(
             RendezVousRepository rendezVousRepository,
@@ -36,7 +38,8 @@ public class RendezVousService {
             CentreRepository centreRepository,
             CreneauRepository creneauRepository,
             EligibilityService eligibilityService,
-            AjournementRepository ajournementRepository) {
+            AjournementRepository ajournementRepository,
+            DonorIdentityProperties donorIdentity) {
 
         this.rendezVousRepository = rendezVousRepository;
         this.donneurRepository = donneurRepository;
@@ -44,6 +47,7 @@ public class RendezVousService {
         this.creneauRepository = creneauRepository;
         this.eligibilityService = eligibilityService;
         this.ajournementRepository = ajournementRepository;
+        this.donorIdentity = donorIdentity;
     }
 
     public List<RendezVousResponse> getAll() {
@@ -74,7 +78,16 @@ public class RendezVousService {
     }
 
     public RendezVousResponse create(
-            RendezVousRequest request) {
+            RendezVousRequest request,
+            String userId,
+            String userRole) {
+
+        if (request == null || request.donneurId() == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Donneur obligatoire");
+        }
+        requireDonorAccess(request.donneurId(), userId, userRole);
 
         Donneur donneur = donneurRepository
                 .findById(request.donneurId())
@@ -181,7 +194,7 @@ public class RendezVousService {
                 rendezVousRepository.save(rdv));
     }
 
-    public RendezVousResponse annuler(Long id) {
+    public RendezVousResponse annuler(Long id, String userId, String userRole) {
 
         RendezVous rdv = rendezVousRepository.findById(id)
                 .orElseThrow(() ->
@@ -189,22 +202,38 @@ public class RendezVousService {
                                 HttpStatus.NOT_FOUND,
                                 "Rendez-vous introuvable"));
 
+        requireDonorAccess(
+                rdv.getDonneur() == null ? null : rdv.getDonneur().getId(),
+                userId,
+                userRole);
         rdv.setStatut("ANNULE");
 
         return toResponse(
                 rendezVousRepository.save(rdv));
     }
 
-    public void delete(Long id) {
+    public void delete(Long id, String userId, String userRole) {
+        RendezVous rdv = rendezVousRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Rendez-vous introuvable"));
+        requireDonorAccess(
+                rdv.getDonneur() == null ? null : rdv.getDonneur().getId(),
+                userId,
+                userRole);
+        rendezVousRepository.delete(rdv);
+    }
 
-        if (!rendezVousRepository.existsById(id)) {
-
+    private void requireDonorAccess(Long donneurId, String userId, String userRole) {
+        boolean staff = "STAFF_CENTRE".equalsIgnoreCase(userRole)
+                || "ADMIN".equalsIgnoreCase(userRole);
+        boolean owner = "DONOR".equalsIgnoreCase(userRole)
+                && donorIdentity.matchesDonor(userId, donneurId);
+        if (!staff && !owner) {
             throw new ResponseStatusException(
-                    HttpStatus.NOT_FOUND,
-                    "Rendez-vous introuvable");
+                    HttpStatus.FORBIDDEN,
+                    "Modification du rendez-vous interdite");
         }
-
-        rendezVousRepository.deleteById(id);
     }
 
     private boolean hasActiveDeferral(

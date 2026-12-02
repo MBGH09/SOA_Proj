@@ -201,6 +201,11 @@ public class DonService {
                 if (request.decision() == DecisionDon.INAPTE) {
 
                         don.setEtape(EtapeDonType.REFUSE);
+                        if (don.getRendezVous() != null) {
+                                RendezVous rendezVous = don.getRendezVous();
+                                rendezVous.setStatut("TERMINE");
+                                rendezVousRepository.save(rendezVous);
+                        }
 
                         return donRepository.save(don);
                 }

@@ -42,23 +42,29 @@ public class RendezVousController {
   @PostMapping
 @ResponseStatus(HttpStatus.CREATED)
 public RendezVousResponse create(
-        @RequestBody RendezVousRequest request) {
+        @RequestBody RendezVousRequest request,
+        @RequestHeader(name = "X-User-Id", required = false) String userId,
+        @RequestHeader(name = "X-User-Role", required = false) String userRole) {
 
-    return rendezVousService.create(request);
+    return rendezVousService.create(request, userId, userRole);
 }
 
     @PutMapping("/{id}/annuler")
     public RendezVousResponse annuler(
-            @PathVariable Long id) {
+            @PathVariable Long id,
+            @RequestHeader(name = "X-User-Id", required = false) String userId,
+            @RequestHeader(name = "X-User-Role", required = false) String userRole) {
 
-        return rendezVousService.annuler(id);
+        return rendezVousService.annuler(id, userId, userRole);
     }
 
     @DeleteMapping("/{id}")
     public void delete(
-            @PathVariable Long id) {
+            @PathVariable Long id,
+            @RequestHeader(name = "X-User-Id", required = false) String userId,
+            @RequestHeader(name = "X-User-Role", required = false) String userRole) {
 
-        rendezVousService.delete(id);
+        rendezVousService.delete(id, userId, userRole);
     }
     
 }
