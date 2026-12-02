@@ -1,6 +1,7 @@
 package com.service_donneurs.controller;
 
 import com.service_donneurs.dto.RendezVousRequest;
+import com.service_donneurs.dto.RendezVousMoveRequest;
 import com.service_donneurs.dto.RendezVousResponse;
 import com.service_donneurs.service.RendezVousService;
 import org.springframework.web.bind.annotation.*;
@@ -48,6 +49,15 @@ public RendezVousResponse create(
 
     return rendezVousService.create(request, userId, userRole);
 }
+
+    @PatchMapping("/{id}")
+    public RendezVousResponse deplacer(
+            @PathVariable Long id,
+            @RequestBody RendezVousMoveRequest request,
+            @RequestHeader(name = "X-User-Id", required = false) String userId,
+            @RequestHeader(name = "X-User-Role", required = false) String userRole) {
+        return rendezVousService.deplacer(id, request, userId, userRole);
+    }
 
     @PutMapping("/{id}/annuler")
     public RendezVousResponse annuler(

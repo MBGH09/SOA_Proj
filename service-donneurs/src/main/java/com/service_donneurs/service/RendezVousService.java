@@ -1,6 +1,7 @@
 package com.service_donneurs.service;
 
 import com.service_donneurs.dto.EligibilityResponse;
+import com.service_donneurs.dto.RendezVousMoveRequest;
 import com.service_donneurs.dto.RendezVousRequest;
 import com.service_donneurs.dto.RendezVousResponse;
 import com.service_donneurs.config.DonorIdentityProperties;
@@ -16,10 +17,12 @@ import com.service_donneurs.repository.RendezVousRepository;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Objects;
 
 @Service
 public class RendezVousService {
@@ -77,15 +80,19 @@ public class RendezVousService {
                 .toList();
     }
 
+    @Transactional
     public RendezVousResponse create(
             RendezVousRequest request,
             String userId,
             String userRole) {
 
-        if (request == null || request.donneurId() == null) {
+        if (request == null
+                || request.donneurId() == null
+                || request.centreId() == null
+                || request.creneauId() == null) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "Donneur obligatoire");
+                    "Donneur, centre et créneau obligatoires");
         }
         requireDonorAccess(request.donneurId(), userId, userRole);
 
@@ -104,82 +111,27 @@ public class RendezVousService {
                                 "Centre introuvable"));
 
         Creneau creneau = creneauRepository
-                .findById(request.creneauId())
+                .findByIdForUpdate(request.creneauId())
                 .orElseThrow(() ->
                         new ResponseStatusException(
                                 HttpStatus.NOT_FOUND,
                                 "Créneau introuvable"));
 
-        // Canal obligatoire
-        if (request.canal() == null
-                || request.canal().isBlank()) {
-
+        if (!"EN_LIGNE".equals(request.canal())
+                && !"SUR_PLACE".equals(request.canal())) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "Canal obligatoire");
+                    "Canal invalide");
         }
 
-        // Le créneau doit appartenir au centre choisi
-        if (!creneau.getCentre()
-                .getId()
-                .equals(centre.getId())) {
-
+        if (creneau.getCentre() == null
+                || !Objects.equals(creneau.getCentre().getId(), centre.getId())) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     "Le créneau ne correspond pas au centre");
         }
 
-        // Vérification des ajournements actifs
-        EligibilityResponse eligibility =
-                eligibilityService.verifier(
-                        donneur,
-                        hasActiveDeferral(
-                                donneur.getId()));
-
-        if (!eligibility.eligible()) {
-
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    eligibility.motif());
-        }
-
-        // Vérification de la capacité
-        long planifies =
-                rendezVousRepository
-                        .countByCreneauIdAndStatut(
-                                creneau.getId(),
-                                "PLANIFIE");
-
-        if (planifies >= creneau.getCapacite()) {
-
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "Créneau complet");
-        }
-
-        // Un seul rendez-vous planifié par jour
-        List<RendezVous> rdvs =
-                rendezVousRepository
-                        .findByDonneurIdAndStatut(
-                                donneur.getId(),
-                                "PLANIFIE");
-
-        boolean dejaReserve =
-                rdvs.stream()
-                        .anyMatch(r ->
-                                r.getCreneau()
-                                 .getDebut()
-                                 .toLocalDate()
-                                 .equals(
-                                         creneau.getDebut()
-                                                .toLocalDate()));
-
-        if (dejaReserve) {
-
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "Un rendez-vous existe déjà ce jour");
-        }
+        validateBooking(donneur, creneau, null);
 
         RendezVous rdv = new RendezVous();
 
@@ -192,6 +144,58 @@ public class RendezVousService {
 
         return toResponse(
                 rendezVousRepository.save(rdv));
+    }
+
+    @Transactional
+    public RendezVousResponse deplacer(
+            Long id,
+            RendezVousMoveRequest request,
+            String userId,
+            String userRole) {
+        if (request == null || request.creneauId() == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Nouveau créneau obligatoire");
+        }
+
+        RendezVous rdv = rendezVousRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Rendez-vous introuvable"));
+
+        Long donneurId = rdv.getDonneur() == null ? null : rdv.getDonneur().getId();
+        requireDonorAccess(donneurId, userId, userRole);
+        if (!"PLANIFIE".equals(rdv.getStatut())) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Seul un rendez-vous planifié peut être déplacé");
+        }
+        if (rdv.getCreneau() == null
+                || Objects.equals(rdv.getCreneau().getId(), request.creneauId())) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Choisissez un créneau différent");
+        }
+
+        Creneau nouveauCreneau = creneauRepository
+                .findByIdForUpdate(request.creneauId())
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Créneau introuvable"));
+        if (nouveauCreneau.getCentre() == null) {
+            throw new IllegalStateException(
+                    "Créneau sans centre: " + nouveauCreneau.getId());
+        }
+
+        Donneur donneur = rdv.getDonneur();
+        if (donneur == null) {
+            throw new IllegalStateException("Rendez-vous sans donneur: " + id);
+        }
+        validateBooking(donneur, nouveauCreneau, rdv.getId());
+
+        rdv.setCreneau(nouveauCreneau);
+        rdv.setCentre(nouveauCreneau.getCentre());
+        return toResponse(rendezVousRepository.save(rdv));
     }
 
     public RendezVousResponse annuler(Long id, String userId, String userRole) {
@@ -233,6 +237,48 @@ public class RendezVousService {
             throw new ResponseStatusException(
                     HttpStatus.FORBIDDEN,
                     "Modification du rendez-vous interdite");
+        }
+    }
+
+    private void validateBooking(
+            Donneur donneur,
+            Creneau creneau,
+            Long rendezVousExcluId) {
+        EligibilityResponse eligibility = eligibilityService.verifier(
+                donneur,
+                hasActiveDeferral(donneur.getId()));
+        if (!eligibility.eligible()) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    eligibility.motif());
+        }
+
+        if (creneau.getDebut() == null || creneau.getCapacite() == null) {
+            throw new IllegalStateException("Créneau incomplet: " + creneau.getId());
+        }
+
+        long planifies = rendezVousRepository.countByCreneauIdAndStatut(
+                creneau.getId(),
+                "PLANIFIE");
+        if (planifies >= creneau.getCapacite()) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Créneau complet");
+        }
+
+        LocalDate dateCible = creneau.getDebut().toLocalDate();
+        boolean dejaReserve = rendezVousRepository
+                .findByDonneurIdAndStatut(donneur.getId(), "PLANIFIE")
+                .stream()
+                .filter(rendezVous -> rendezVousExcluId == null
+                        || !Objects.equals(rendezVous.getId(), rendezVousExcluId))
+                .anyMatch(rendezVous -> rendezVous.getCreneau() != null
+                        && rendezVous.getCreneau().getDebut() != null
+                        && dateCible.equals(rendezVous.getCreneau().getDebut().toLocalDate()));
+        if (dejaReserve) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Un rendez-vous existe déjà ce jour");
         }
     }
 

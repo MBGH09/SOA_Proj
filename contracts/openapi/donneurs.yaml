@@ -247,6 +247,24 @@ paths:
                 items:
                   $ref: "#/components/schemas/Centre"
 
+    post:
+      tags: [Centres]
+      summary: Créer un centre (staff ou administrateur)
+      operationId: createCentre
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CentreRequest"
+
+      responses:
+        "201":
+          description: Centre créé
+        "403":
+          description: Réservé au personnel du centre et aux administrateurs
+
   /api/v1/centres/{id}:
 
     get:
@@ -265,6 +283,57 @@ paths:
       responses:
         "200":
           description: Centre trouvé
+        "404":
+          description: Centre introuvable
+
+    put:
+      tags: [Centres]
+      summary: Modifier un centre (staff ou administrateur)
+      operationId: updateCentre
+
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CentreRequest"
+
+      responses:
+        "200":
+          description: Centre modifié
+        "403":
+          description: Réservé au personnel du centre et aux administrateurs
+        "404":
+          description: Centre introuvable
+
+    delete:
+      tags: [Centres]
+      summary: Supprimer un centre (staff ou administrateur)
+      operationId: deleteCentre
+
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+
+      responses:
+        "200":
+          description: Centre supprimé
+        "403":
+          description: Réservé au personnel du centre et aux administrateurs
+        "404":
+          description: Centre introuvable
 
   /api/v1/centres/{id}/creneaux:
 
@@ -322,6 +391,8 @@ paths:
       responses:
         "201":
           description: Créneau créé
+        "403":
+          description: Réservé au personnel du centre et aux administrateurs
 
   /api/v1/creneaux:
 
@@ -376,8 +447,14 @@ paths:
       responses:
         "201":
           description: Rendez-vous créé
+        "400":
+          description: Requête invalide ou canal manquant
+        "403":
+          description: Accès au rendez-vous interdit
         "404":
           description: Donneur, centre ou créneau introuvable
+        "409":
+          description: Créneau complet, donneur inéligible ou rendez-vous déjà prévu ce jour
 
   /api/v1/rendez-vous/{id}:
 
@@ -397,6 +474,38 @@ paths:
       responses:
         "200":
           description: Rendez-vous trouvé
+
+    patch:
+      tags: [RendezVous]
+      summary: Déplacer un rendez-vous vers un autre créneau
+      operationId: moveRendezVous
+
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RendezVousMoveRequest"
+
+      responses:
+        "200":
+          description: Rendez-vous déplacé
+        "400":
+          description: Nouveau créneau obligatoire
+        "403":
+          description: Accès au rendez-vous interdit
+        "404":
+          description: Rendez-vous ou créneau introuvable
+        "409":
+          description: Créneau complet, visite déjà démarrée ou règle de réservation non respectée
 
   /api/v1/rendez-vous/{id}/annuler:
 
@@ -434,6 +543,12 @@ paths:
       responses:
         "201":
           description: Don créé
+        "400":
+          description: Donneur, centre ou CIN manquant ou invalide
+        "404":
+          description: Donneur, centre ou rendez-vous introuvable
+        "409":
+          description: CIN incorrect, donneur inéligible ou rendez-vous non planifié
 
   /api/v1/dons/{id}:
 
@@ -771,6 +886,33 @@ components:
           type: string
         ville:
           type: string
+        dateDebut:
+          type: string
+          format: date
+          nullable: true
+        dateFin:
+          type: string
+          format: date
+          nullable: true
+
+    CentreRequest:
+      type: object
+      required: [nom, type, ville]
+      properties:
+        nom:
+          type: string
+        type:
+          type: string
+        ville:
+          type: string
+        dateDebut:
+          type: string
+          format: date
+          nullable: true
+        dateFin:
+          type: string
+          format: date
+          nullable: true
 
     Creneau:
       type: object
@@ -847,6 +989,7 @@ components:
 
     RendezVousRequest:
       type: object
+      required: [donneurId, centreId, creneauId, canal]
       properties:
         donneurId:
           type: integer
@@ -854,9 +997,22 @@ components:
           type: integer
         creneauId:
           type: integer
+        canal:
+          type: string
+          enum: [EN_LIGNE, SUR_PLACE]
+
+    RendezVousMoveRequest:
+      type: object
+      required: [creneauId]
+      properties:
+        creneauId:
+          type: integer
+          format: int64
+          minimum: 1
 
     DonRequest:
       type: object
+      required: [donneurId, centreId, cin]
       properties:
         donneurId:
           type: integer
@@ -864,6 +1020,15 @@ components:
           type: integer
         rendezVousId:
           type: integer
+          nullable: true
+        cin:
+          type: string
+          minLength: 8
+          maxLength: 8
+          pattern: "^[0-9]{8}$"
+        questionnaire:
+          type: string
+          description: Réponses au questionnaire d'accueil sérialisées
 
     Don:
       type: object
@@ -930,3 +1095,5 @@ components:
       properties:
         dureeMinutes:
           type: integer
+          minimum: 0
+          description: Durée déclarée; le seuil est vérifié côté serveur depuis l'étape PRELEVEMENT.

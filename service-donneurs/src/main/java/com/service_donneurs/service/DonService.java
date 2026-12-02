@@ -3,6 +3,7 @@ package com.service_donneurs.service;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
+import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -80,6 +81,15 @@ public class DonService {
         }
 
         public Don startDon(DonStartRequest request) {
+                if (request == null
+                                || request.donneurId() == null
+                                || request.centreId() == null
+                                || request.cin() == null
+                                || !request.cin().matches("[0-9]{8}")) {
+                        throw new ResponseStatusException(
+                                        HttpStatus.BAD_REQUEST,
+                                        "Donneur, centre et CIN valides obligatoires");
+                }
 
                 Donneur donneur = donneurRepository
                                 .findById(request.donneurId())
@@ -271,20 +281,36 @@ public class DonService {
                                         "Etape invalide");
                 }
 
-             if (request.dureeMinutes()
-        < rules.getReposMinMinutes()) {
+                if (request == null
+                                || request.dureeMinutes() == null
+                                || request.dureeMinutes() < 0) {
+                        throw new ResponseStatusException(
+                                        HttpStatus.BAD_REQUEST,
+                                        "Durée du repos obligatoire et non négative");
+                }
 
-    throw new ResponseStatusException(
-            HttpStatus.CONFLICT,
-            "Repos minimum "
-                    + rules.getReposMinMinutes()
-                    + " minutes");
-}
+                EtapeDon prelevement = getPrelevementStep(don.getId());
+                LocalDateTime datePrelevement = prelevement.getDateHeure();
+                if (datePrelevement == null) {
+                        throw new IllegalStateException(
+                                        "Prelevement timestamp missing for donation " + don.getId());
+                }
+
+                LocalDateTime maintenant = LocalDateTime.now();
+                if (maintenant.isBefore(datePrelevement.plusMinutes(
+                                rules.getReposMinMinutes()))) {
+                        throw new ResponseStatusException(
+                                        HttpStatus.CONFLICT,
+                                        "Repos minimum "
+                                                        + rules.getReposMinMinutes()
+                                                        + " minutes");
+                }
 
                 saveStep(
                                 don,
                                 EtapeDonType.REPOS,
-                                "Repos=" + request.dureeMinutes());
+                                "Repos=" + Duration.between(datePrelevement, maintenant).toMinutes(),
+                                maintenant);
 
                 don.setEtape(
                                 EtapeDonType.TERMINE);
