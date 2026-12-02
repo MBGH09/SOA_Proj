@@ -1,6 +1,7 @@
 package com.service_donneurs.controller;
 
 import com.service_donneurs.dto.DonStartRequest;
+import com.service_donneurs.dto.EtapeDonResponse;
 import com.service_donneurs.dto.EntretienRequest;
 import com.service_donneurs.dto.PrelevementRequest;
 import com.service_donneurs.dto.ReposRequest;
@@ -9,6 +10,8 @@ import com.service_donneurs.service.DonService;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1/dons")
@@ -33,6 +36,13 @@ public class DonController {
             @PathVariable Long id) {
 
         return donService.getDon(id);
+    }
+
+    @GetMapping("/{id}/etapes")
+    public List<EtapeDonResponse> getEtapes(
+            @PathVariable Long id,
+            @RequestHeader(name = "X-User-Role", required = false) String userRole) {
+        return donService.getEtapes(id, userRole);
     }
 
     @PostMapping("/{id}/entretien")

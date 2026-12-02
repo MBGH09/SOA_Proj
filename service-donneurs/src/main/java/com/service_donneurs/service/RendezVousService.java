@@ -21,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Objects;
 
@@ -272,6 +273,19 @@ public class RendezVousService {
             Donneur donneur,
             Creneau creneau,
             Long rendezVousExcluId) {
+        if (creneau.getDebut() == null
+                || creneau.getFin() == null
+                || creneau.getCapacite() == null) {
+            throw new IllegalStateException("Créneau incomplet: " + creneau.getId());
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        if (creneau.getDebut().isBefore(now) || !creneau.getFin().isAfter(now)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Le créneau n'est plus ouvert");
+        }
+
         EligibilityResponse eligibility = eligibilityService.verifier(
                 donneur,
                 hasActiveDeferral(donneur.getId()));
@@ -279,10 +293,6 @@ public class RendezVousService {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     eligibility.motif());
-        }
-
-        if (creneau.getDebut() == null || creneau.getCapacite() == null) {
-            throw new IllegalStateException("Créneau incomplet: " + creneau.getId());
         }
 
         long planifies = rendezVousRepository.countByCreneauIdAndStatut(

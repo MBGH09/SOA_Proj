@@ -20,6 +20,7 @@ import com.service_donneurs.config.BloodRulesProperties;
 import com.service_donneurs.dto.DonStartRequest;
 import com.service_donneurs.dto.EligibilityResponse;
 import com.service_donneurs.dto.EntretienRequest;
+import com.service_donneurs.dto.EtapeDonResponse;
 import com.service_donneurs.dto.PrelevementRequest;
 import com.service_donneurs.dto.ReposRequest;
 import com.service_donneurs.model.Centre;
@@ -184,6 +185,25 @@ public class DonService {
                                 .orElseThrow(() -> new ResponseStatusException(
                                                 HttpStatus.NOT_FOUND,
                                                 "Don introuvable"));
+        }
+
+        public List<EtapeDonResponse> getEtapes(Long donId, String userRole) {
+                if (!"STAFF_CENTRE".equalsIgnoreCase(userRole)
+                                && !"ADMIN".equalsIgnoreCase(userRole)) {
+                        throw new ResponseStatusException(
+                                        HttpStatus.FORBIDDEN,
+                                        "Consultation de l'historique réservée au personnel");
+                }
+
+                getDon(donId);
+                return etapeDonRepository.findByDon_IdOrderByDateHeureAsc(donId)
+                                .stream()
+                                .map(etape -> new EtapeDonResponse(
+                                                etape.getId(),
+                                                etape.getEtape(),
+                                                etape.getDateHeure(),
+                                                etape.getDonnees()))
+                                .toList();
         }
 
         public Don entretien(

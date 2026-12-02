@@ -92,7 +92,7 @@ CREATE TABLE etape_don (
 
     date_heure TIMESTAMP NOT NULL,
 
-    donnees TEXT,
+    donnees JSONB,
 
     CONSTRAINT fk_etape_don
         FOREIGN KEY (don_id)

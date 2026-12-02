@@ -205,7 +205,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Ajournement"
         "400":
-          description: Requête invalide
+          description: Motif, date de début ou date de fin invalide ou manquant
         "404":
           description: Donneur introuvable
 
@@ -463,7 +463,7 @@ paths:
         "404":
           description: Donneur, centre ou créneau introuvable
         "409":
-          description: Créneau complet, donneur inéligible ou rendez-vous déjà prévu ce jour
+          description: Créneau expiré ou complet, donneur inéligible ou rendez-vous déjà prévu ce jour
 
   /api/v1/rendez-vous/donneur/{id}:
 
@@ -480,6 +480,16 @@ paths:
           schema:
             type: integer
             format: int64
+        - name: X-User-Id
+          in: header
+          required: false
+          schema:
+            type: string
+        - name: X-User-Role
+          in: header
+          required: false
+          schema:
+            type: string
 
       responses:
         "200":
@@ -717,10 +727,25 @@ paths:
           schema:
             type: integer
             format: int64
+        - name: X-User-Role
+          in: header
+          required: false
+          schema:
+            type: string
 
       responses:
         "200":
-          description: Liste des étapes
+          description: Historique des étapes du don
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/EtapeDonHistory"
+        "403":
+          description: Consultation réservée au personnel du centre et aux administrateurs
+        "404":
+          description: Don introuvable
 
   /api/v1/dons/{id}/synchroniser:
 
@@ -897,18 +922,36 @@ components:
 
     AjournementRequest:
       type: object
+      required: [motif, dateDebut, dateFin]
       properties:
         donneurId:
           type: integer
           format: int64
         motif:
           type: string
+          enum: [TATOUAGE, PIERCING, CHIRURGIE, ANTIBIOTIQUES, INFECTION]
         dateDebut:
           type: string
           format: date
         dateFin:
           type: string
           format: date
+
+    EtapeDonHistory:
+      type: object
+      required: [etape, dateHeure]
+      properties:
+        id:
+          type: integer
+          format: int64
+        etape:
+          type: string
+          enum: [ACCUEIL, ENTRETIEN_MEDICAL, PRELEVEMENT, REPOS, TERMINE, REFUSE]
+        dateHeure:
+          type: string
+          format: date-time
+        donnees:
+          type: [string, "null"]
 
     Centre:
       type: object

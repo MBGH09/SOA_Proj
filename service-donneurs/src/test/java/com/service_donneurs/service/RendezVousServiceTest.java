@@ -315,6 +315,47 @@ class RendezVousServiceTest {
     }
 
     @Test
+    void createRejectsPastSlotBeforeCheckingEligibilityOrSaving() {
+        RendezVousRepository rendezVousRepository = mock(RendezVousRepository.class);
+        DonneurRepository donneurRepository = mock(DonneurRepository.class);
+        CentreRepository centreRepository = mock(CentreRepository.class);
+        CreneauRepository creneauRepository = mock(CreneauRepository.class);
+        EligibilityService eligibilityService = mock(EligibilityService.class);
+        AjournementRepository ajournementRepository = mock(AjournementRepository.class);
+        Donneur donor = new Donneur();
+        donor.setId(3L);
+        Centre centre = centre(1L);
+        Creneau pastSlot = new Creneau();
+        pastSlot.setId(6L);
+        pastSlot.setCentre(centre);
+        pastSlot.setDebut(LocalDateTime.now().minusDays(1));
+        pastSlot.setFin(LocalDateTime.now().minusDays(1).plusHours(1));
+        pastSlot.setCapacite(2);
+        when(donneurRepository.findByIdForUpdate(3L)).thenReturn(Optional.of(donor));
+        when(centreRepository.findById(1L)).thenReturn(Optional.of(centre));
+        when(creneauRepository.findByIdForUpdate(6L)).thenReturn(Optional.of(pastSlot));
+
+        RendezVousService service = new RendezVousService(
+                rendezVousRepository,
+                donneurRepository,
+                centreRepository,
+                creneauRepository,
+                eligibilityService,
+                ajournementRepository,
+                donorIdentity());
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> service.create(
+                        new RendezVousRequest(3L, 1L, 6L, "EN_LIGNE"),
+                        "staff",
+                        "STAFF_CENTRE"));
+
+        assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
+        verifyNoInteractions(eligibilityService, ajournementRepository, rendezVousRepository);
+    }
+
+    @Test
     void donorCannotDeleteAnotherDonorsAppointment() {
         RendezVousRepository rendezVousRepository = mock(RendezVousRepository.class);
         RendezVous appointment = appointmentForDonor(9L);
@@ -473,6 +514,7 @@ class RendezVousServiceTest {
         slot.setId(id);
         slot.setCentre(centre);
         slot.setDebut(LocalDateTime.of(2030, 1, 2, hour, 0));
+        slot.setFin(LocalDateTime.of(2030, 1, 2, hour + 1, 0));
         slot.setCapacite(capacity);
         return slot;
     }

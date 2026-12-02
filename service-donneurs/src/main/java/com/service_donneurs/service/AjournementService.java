@@ -12,9 +12,18 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
 @Service
 public class AjournementService {
+
+    private static final Set<String> MOTIFS_AUTORISES = Set.of(
+            "TATOUAGE",
+            "PIERCING",
+            "CHIRURGIE",
+            "ANTIBIOTIQUES",
+            "INFECTION");
 
     private final AjournementRepository ajournementRepository;
     private final DonneurRepository donneurRepository;
@@ -47,28 +56,41 @@ public class AjournementService {
             AjournementRequest request,
             String userRole) {
         requireStaff(userRole);
-        if (request == null
-                || (request.donneurId() != null && !request.donneurId().equals(donneurId))) {
+            if (request == null) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "Le donneur du corps ne correspond pas au donneur du chemin");
+                        "Données d'ajournement obligatoires");
+            }
+            if (request.donneurId() != null && !request.donneurId().equals(donneurId)) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Le donneur du corps ne correspond pas au donneur du chemin");
+            }
+
+            String motif = request.motif() == null
+                    ? null
+                    : request.motif().trim().toUpperCase(Locale.ROOT);
+            if (motif == null
+                    || !MOTIFS_AUTORISES.contains(motif)
+                    || request.dateDebut() == null
+                    || request.dateFin() == null) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Motif, date de début et date de fin obligatoires ou invalides");
+            }
+            if (request.dateFin().isBefore(request.dateDebut())) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "La date de fin doit être postérieure ou égale à la date de début");
         }
 
         Donneur donneur = donneurRepository.findById(donneurId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Donneur introuvable"));
 
-        if (request.dateFin() != null
-                && request.dateDebut() != null
-                && request.dateFin().isBefore(request.dateDebut())) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "La date de fin doit être postérieure ou égale à la date de début");
-        }
-
         Ajournement ajournement = new Ajournement();
         ajournement.setDonneur(donneur);
-        ajournement.setMotif(request.motif());
+            ajournement.setMotif(motif);
         ajournement.setDateDebut(request.dateDebut());
         ajournement.setDateFin(request.dateFin());
 
