@@ -30,6 +30,11 @@ blood:
   grpc-deadline-ms: ${GRPC_DEADLINE_MS:2000}
   don-stock-grpc-target: ${DON_STOCK_GRPC_TARGET:service-don-stock:9090}
 
+donneurs:
+  identity:
+    demo-donor-subject: ${DEMO_DONOR_USER:donor}
+    demo-donor-id: ${DEMO_DONOR_ID:1}
+
 management:
   endpoints:
     web:

@@ -1,19 +1,14 @@
 package com.service_donneurs.controller;
 
-import java.util.List;
-
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
-
 import com.service_donneurs.dto.DonneurRequest;
 import com.service_donneurs.dto.DonneurResponse;
-import com.service_donneurs.model.Donneur;
 import com.service_donneurs.service.DonneurService;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.ResponseStatus;
+
+import java.util.List;
 
 @RestController
 @RequestMapping({"/api/v1/donneurs", "/api/donneurs"})
@@ -26,13 +21,46 @@ public class DonneurController {
     }
 
     @GetMapping
-    public List<Donneur> getAll() {
-        return donneurService.findAll();
+    public List<DonneurResponse> getAll(
+            @RequestHeader(name = "X-User-Id", required = false) String userId,
+            @RequestHeader(name = "X-User-Role", required = false) String userRole) {
+        return donneurService.getAll(userId, userRole);
     }
 
-    @PostMapping
-    public ResponseEntity<DonneurResponse> creer(@RequestBody DonneurRequest request) {
-        Donneur saved = donneurService.creer(request);
-        return ResponseEntity.status(HttpStatus.CREATED).body(DonneurResponse.from(saved));
+    @GetMapping("/{id}")
+    public DonneurResponse getById(
+            @PathVariable Long id,
+            @RequestHeader(name = "X-User-Id", required = false) String userId,
+            @RequestHeader(name = "X-User-Role", required = false) String userRole) {
+        return donneurService.getById(id, userId, userRole);
     }
+
+ @PostMapping
+@ResponseStatus(HttpStatus.CREATED)
+public DonneurResponse create(
+        @RequestBody DonneurRequest request) {
+
+    return donneurService.create(request);
+}
+
+    @PutMapping("/{id}")
+    public DonneurResponse update(
+            @PathVariable Long id,
+            @RequestBody DonneurRequest request,
+            @RequestHeader(name = "X-User-Id", required = false) String userId,
+            @RequestHeader(name = "X-User-Role", required = false) String userRole) {
+
+        return donneurService.update(id, request, userId, userRole);
+    }
+
+    @DeleteMapping("/{id}")
+    public void delete(
+            @PathVariable Long id,
+            @RequestHeader(name = "X-User-Id", required = false) String userId,
+            @RequestHeader(name = "X-User-Role", required = false) String userRole) {
+
+        donneurService.delete(id, userId, userRole);
+    }
+
+  
 }

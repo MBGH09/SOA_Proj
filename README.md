@@ -29,6 +29,11 @@ Databases are on the `bloodnet` network and are not published on the host. For a
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
 ```
 
+This development override also publishes the REST services for Swagger UI:
+[Donneurs](http://localhost:8081/swagger-ui/index.html)
+
+available at `/v3/api-docs` on each service.
+
 Health: `http://localhost:8080/actuator/health`.
 
 The Compose `demo` profile loads fictional centres, donors, a deferral, free slots for the next 7 days, and sample stock. CNTS stock is loaded by its Flyway seed. None of these rows are real people or real inventory.
