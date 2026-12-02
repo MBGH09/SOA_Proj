@@ -121,9 +121,15 @@ public class StockBridgeService implements StockBridge {
     private void surMessage(NiveauStockMessage msg) {
         String cle = cle(msg);
         Instant maintenant = Instant.now();
-        cache.put(cle, new CachedMessage(msg, maintenant));
         backoffMs = BACKOFF_MIN_MS;   // reset backoff après un message réussi
-        diffuserAuxClients(msg, maintenant);
+        
+        // Écriture cache + diffusion sous le même verrou pour éviter qu'un snapshot
+        // intercale entre les deux et lise la nouvelle valeur avant que le broadcast
+        // ne soit envoyé, causant une duplication côté client (S6-11)
+        synchronized (emitters) {
+            cache.put(cle, new CachedMessage(msg, maintenant));
+            diffuserAuxClientsInternal(msg, maintenant);
+        }
     }
 
     private void surErreurStream(Throwable t) {
@@ -256,29 +262,28 @@ public class StockBridgeService implements StockBridge {
                 .toList();
     }
 
-    private void diffuserAuxClients(NiveauStockMessage msg, Instant timestamp) {
+    private void diffuserAuxClientsInternal(NiveauStockMessage msg, Instant timestamp) {
+        // ATTENTION : cette méthode doit être appelée sous synchronized(emitters)
         List<EmitterEntry> mortes = new ArrayList<>();
-        synchronized (emitters) {
-            for (EmitterEntry entry : emitters) {
-                // Appliquer les filtres propres à chaque abonné SSE
-                if (entry.lieuId() != null && !entry.lieuId().isBlank()
-                        && !entry.lieuId().equals(msg.getLieuId())) {
-                    continue;
-                }
-                if (entry.groupeSanguin() != null && !entry.groupeSanguin().isBlank()
-                        && !entry.groupeSanguin().equalsIgnoreCase(msg.getGroupeSanguin().name())) {
-                    continue;
-                }
-                try {
-                    entry.emitter().send(SseEmitter.event()
-                            .name("niveau")
-                            .data(niveauStockVersMap(msg, timestamp)));
-                } catch (IOException e) {
-                    mortes.add(entry);
-                }
+        for (EmitterEntry entry : emitters) {
+            // Appliquer les filtres propres à chaque abonné SSE
+            if (entry.lieuId() != null && !entry.lieuId().isBlank()
+                    && !entry.lieuId().equals(msg.getLieuId())) {
+                continue;
             }
-            emitters.removeAll(mortes);
+            if (entry.groupeSanguin() != null && !entry.groupeSanguin().isBlank()
+                    && !entry.groupeSanguin().equalsIgnoreCase(msg.getGroupeSanguin().name())) {
+                continue;
+            }
+            try {
+                entry.emitter().send(SseEmitter.event()
+                        .name("niveau")
+                        .data(niveauStockVersMap(msg, timestamp)));
+            } catch (IOException e) {
+                mortes.add(entry);
+            }
         }
+        emitters.removeAll(mortes);
         if (!mortes.isEmpty()) {
             log.debug("{} client(s) SSE déconnecté(s) retiré(s)", mortes.size());
         }
