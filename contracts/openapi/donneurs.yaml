@@ -303,7 +303,16 @@ paths:
         "201":
           description: Créneau créé
 
-  /api/rendez-vous:
+  /api/v1/rendez-vous:
+
+    get:
+      tags: [RendezVous]
+      summary: Lister les rendez-vous
+      operationId: getAllRendezVous
+
+      responses:
+        "200":
+          description: Liste des rendez-vous
 
     post:
       tags: [RendezVous]
@@ -323,7 +332,7 @@ paths:
         "404":
           description: Donneur, centre ou créneau introuvable
 
-  /api/rendez-vous/{id}:
+  /api/v1/rendez-vous/{id}:
 
     get:
       tags: [RendezVous]
@@ -342,7 +351,7 @@ paths:
         "200":
           description: Rendez-vous trouvé
 
-  /api/rendez-vous/{id}/annuler:
+  /api/v1/rendez-vous/{id}/annuler:
 
     put:
       tags: [RendezVous]
@@ -361,7 +370,7 @@ paths:
         "200":
           description: Rendez-vous annulé
 
-  /api/dons:
+  /api/v1/dons:
 
     post:
       tags: [Dons]
@@ -379,7 +388,7 @@ paths:
         "201":
           description: Don créé
 
-  /api/dons/{id}:
+  /api/v1/dons/{id}:
 
     get:
       tags: [Dons]
@@ -398,7 +407,7 @@ paths:
         "200":
           description: Don trouvé
 
-  /api/dons/{id}/etapes:
+  /api/v1/dons/{id}/etapes:
 
     get:
       tags: [Dons]
@@ -417,7 +426,7 @@ paths:
         "200":
           description: Liste des étapes
 
-  /api/dons/{id}/synchroniser:
+  /api/v1/dons/{id}/synchroniser:
 
     post:
       tags: [Dons]
@@ -436,24 +445,29 @@ paths:
         "200":
           description: Synchronisation effectuée
 
-  /api/v1/certificats/{donId}:
+  /api/v1/certificats/{numero}:
 
-    post:
+    get:
       tags: [Certificats]
-      summary: Générer un certificat de don
-      operationId: genererCertificat
+      summary: Vérifier publiquement un certificat par son numéro
+      operationId: verifierCertificat
 
       parameters:
-        - name: donId
+        - name: numero
           in: path
           required: true
           schema:
-            type: integer
-            format: int64
+            type: string
 
       responses:
         "200":
-          description: Certificat généré
+          description: État, date et centre du certificat, sans données personnelles
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CertificatVerification"
+        "404":
+          description: Certificat introuvable ou non valide
 
   /api/v1/dons/{donId}/certificat:
 
@@ -480,40 +494,6 @@ paths:
           required: false
           schema:
             type: string
-
-      responses:
-        "200":
-          description: Certificat JSON ou document PDF
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CertificatDon"
-            application/pdf:
-              schema:
-                type: string
-                format: binary
-        "403":
-          description: Accès au certificat interdit
-        "404":
-          description: Don introuvable
-        "409":
-          description: Le don n'est pas terminé ou le certificat PDF n'est pas encore émis
-
-  /api/certificats/{donId}:
-
-    get:
-      tags: [Certificats]
-      summary: Route de compatibilité pour la lecture du certificat
-      operationId: getCertificatLegacy
-      deprecated: true
-
-      parameters:
-        - name: donId
-          in: path
-          required: true
-          schema:
-            type: integer
-            format: int64
 
       responses:
         "200":
@@ -687,6 +667,18 @@ components:
         volumeMl:
           type: integer
         autoriteEmettrice:
+          type: string
+
+    CertificatVerification:
+      type: object
+      required: [valid, date, centre]
+      properties:
+        valid:
+          type: boolean
+        date:
+          type: string
+          format: date
+        centre:
           type: string
 
     RendezVousRequest:

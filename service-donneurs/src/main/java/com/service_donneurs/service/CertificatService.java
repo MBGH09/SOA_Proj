@@ -8,6 +8,7 @@ import com.lowagie.text.Paragraph;
 import com.lowagie.text.pdf.PdfWriter;
 import com.service_donneurs.config.BloodRulesProperties;
 import com.service_donneurs.dto.CertificatDonResponse;
+import com.service_donneurs.dto.CertificatVerificationResponse;
 import com.service_donneurs.model.CertificatStatut;
 import com.service_donneurs.model.Don;
 import com.service_donneurs.model.EtapeDonType;
@@ -60,6 +61,24 @@ public class CertificatService {
                 don.getCentre().getNom(),
                 rules.getVolumePrelevementMl(),
                 "CNTS");
+    }
+
+    @Transactional(readOnly = true)
+    public CertificatVerificationResponse verifierParNumero(String numero) {
+        Don don = donRepository.findByNumeroCertificat(numero)
+                .filter(candidate -> candidate.getEtape() == EtapeDonType.TERMINE
+                        && candidate.getCertificatStatut() == CertificatStatut.EMIS)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Certificat introuvable"));
+
+        if (don.getDateCertificat() == null || don.getCentre() == null) {
+            throw new IllegalStateException(
+                    "Données de vérification incomplètes pour le certificat " + numero);
+        }
+        return new CertificatVerificationResponse(
+                true,
+                don.getDateCertificat(),
+                don.getCentre().getNom());
     }
 
     public byte[] createPdf(CertificatDonResponse certificat) {

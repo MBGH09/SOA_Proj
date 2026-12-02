@@ -16,8 +16,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -84,6 +84,36 @@ class CertificatServiceTest {
                 () -> service.getByDonId(8L, 3L, "DONOR"));
 
         assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
+    }
+
+    @Test
+    void publicVerificationByNumberReturnsOnlyValidityDateAndCentre() {
+        DonRepository donRepository = mock(DonRepository.class);
+        when(donRepository.findByNumeroCertificat("CERT-8"))
+                .thenReturn(Optional.of(completedDon()));
+        CertificatService service = new CertificatService(donRepository, new BloodRulesProperties());
+
+        var response = service.verifierParNumero("CERT-8");
+
+        assertTrue(response.valid());
+        assertEquals(LocalDate.of(2026, 12, 1), response.date());
+        assertEquals("Centre Sfax", response.centre());
+    }
+
+    @Test
+    void publicVerificationDoesNotExposeCertificatesThatAreNotYetIssued() {
+        DonRepository donRepository = mock(DonRepository.class);
+        Don don = completedDon();
+        don.setCertificatStatut(CertificatStatut.A_EMETTRE);
+        don.setNumeroCertificat(null);
+        when(donRepository.findByNumeroCertificat("CERT-8")).thenReturn(Optional.of(don));
+        CertificatService service = new CertificatService(donRepository, new BloodRulesProperties());
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> service.verifierParNumero("CERT-8"));
+
+        assertEquals(HttpStatus.NOT_FOUND, exception.getStatusCode());
     }
 
     private static Don completedDon() {

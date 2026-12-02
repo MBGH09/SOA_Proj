@@ -1,6 +1,7 @@
 package com.service_donneurs.controller;
 
 import com.service_donneurs.dto.CertificatDonResponse;
+import com.service_donneurs.dto.CertificatVerificationResponse;
 import com.service_donneurs.service.CertificatService;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -20,9 +21,7 @@ public class CertificatController {
     }
 
     @GetMapping({
-            "/api/v1/dons/{donId}/certificat",
-            "/api/v1/certificats/{donId}",
-            "/api/certificats/{donId}"
+            "/api/v1/dons/{donId}/certificat"
     })
     public ResponseEntity<?> getByDonId(
             @PathVariable Long donId,
@@ -41,5 +40,10 @@ public class CertificatController {
                     .body(pdf);
         }
         return ResponseEntity.ok(certificat);
+    }
+
+    @GetMapping("/api/v1/certificats/{numero}")
+    public CertificatVerificationResponse verifierParNumero(@PathVariable String numero) {
+        return certificatService.verifierParNumero(numero);
     }
 }
