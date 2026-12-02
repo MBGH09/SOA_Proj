@@ -732,10 +732,16 @@ components:
 
     NiveauStock:
       type: object
-      required: [lieuId, groupeSanguin, composant, quantite, seuilAlerte, niveau, timestamp]
+      required: [lieuId, lieuNom, groupeSanguin, composant, quantite, seuilAlerte, niveau, timestamp]
       properties:
         lieuId:
           type: string
+          description: Identifiant du lieu (hôpital, CRTS ou CNTS).
+          example: HOP-SFX-01
+        lieuNom:
+          type: string
+          description: Nom lisible du lieu.
+          example: CHU Habib Bourguiba Sfax
         groupeSanguin:
           $ref: '#/components/schemas/GroupeSanguin'
         composant:
@@ -743,14 +749,19 @@ components:
         quantite:
           type: integer
           minimum: 0
+          description: Nombre de poches disponibles.
         seuilAlerte:
           type: integer
           minimum: 0
+          description: |
+            Seuil d'alerte en poches, fourni par service-don-stock.
+            Utilisé pour calculer le niveau (BAS/MOYEN/HAUT).
         niveau:
           $ref: '#/components/schemas/NiveauAlerte'
         timestamp:
           type: string
           format: date-time
+          description: Instant de réception du message gRPC par le pont (pas l'instant de sérialisation).
 
     Erreur:
       type: object

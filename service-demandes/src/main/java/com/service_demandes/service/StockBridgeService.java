@@ -11,8 +11,9 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import tn.iit.blood.donstock.v1.NiveauStockMessage;
 
 import java.io.IOException;
+import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -58,25 +59,16 @@ public class StockBridgeService implements StockBridge {
 
     private final DonStockGrpcClient grpcClient;
 
-    /** Cache : clé = "lieuId|groupeSanguin|composant", valeur = dernier message reçu avec son horodatage. */
-    private final Map<String, NiveauStockMessage> cache = new ConcurrentHashMap<>();
+    /** Entrée de cache : message proto + timestamp de réception. */
+    private record CachedMessage(NiveauStockMessage message, Instant timestamp) {}
 
-    /**
-     * Horodatage de la dernière réception de chaque entrée du cache.
-     * Clé identique à {@link #cache}.  Stocké séparément car {@link NiveauStockMessage}
-     * ne porte pas de champ timestamp dans le proto.
-     */
-    private final Map<String, java.time.Instant> cacheTimestamps = new ConcurrentHashMap<>();
+    /** Cache : clé = "lieuId|groupeSanguin|composant", valeur = dernier message reçu avec son timestamp. */
+    private final Map<String, CachedMessage> cache = new ConcurrentHashMap<>();
 
-    /**
-     * Entrée dans le registre SSE : couple (emitter, filtre lieuId optionnel).
-     * Conserver le filtre ici permet de l'appliquer lors des diffusions live
-     * et pas seulement lors de l'envoi du snapshot initial (#3).
-     */
-    private record AbonneSse(SseEmitter emitter, String lieuId) {}
+    /** Clients SSE actuellement connectés avec leurs filtres. */
+    private record EmitterEntry(SseEmitter emitter, String lieuId, String groupeSanguin) {}
 
-    /** Clients SSE actuellement connectés avec leur filtre. */
-    private final List<AbonneSse> abonnes = new ArrayList<>();
+    private final List<EmitterEntry> emitters = new ArrayList<>();
 
     private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "stock-bridge-scheduler");
@@ -107,9 +99,9 @@ public class StockBridgeService implements StockBridge {
     void arreter() {
         streamOuvert.set(false);
         scheduler.shutdownNow();
-        synchronized (abonnes) {
-            abonnes.forEach(a -> a.emitter().complete());
-            abonnes.clear();
+        synchronized (emitters) {
+            emitters.forEach(e -> e.emitter().complete());
+            emitters.clear();
         }
     }
 
@@ -121,21 +113,23 @@ public class StockBridgeService implements StockBridge {
         log.info("Connexion au stream gRPC SuivreNiveauxStock (backoff={}ms)", backoffMs);
         streamOuvert.set(true);
         grpcClient.ouvrirStreamNiveauxStock(
-                null,              // pas de filtre → snapshot complet de tous les lieux
+                null,                     // pas de filtre lieuId → snapshot complet
                 this::surMessage,
                 this::surErreurStream);
     }
 
     private void surMessage(NiveauStockMessage msg) {
         String cle = cle(msg);
-        cache.put(cle, msg);
-        // Enregistrer l'horodatage de réception du message gRPC.
-        // C'est cet instant qui sera émis comme "timestamp" dans REST et SSE,
-        // et non Instant.now() au moment de la sérialisation qui remplacerait
-        // l'horodatage réel par l'heure de lecture (stale cache issue).
-        cacheTimestamps.put(cle, java.time.Instant.now());
+        Instant maintenant = Instant.now();
         backoffMs = BACKOFF_MIN_MS;   // reset backoff après un message réussi
-        diffuserAuxClients(msg);
+        
+        // Écriture cache + diffusion sous le même verrou pour éviter qu'un snapshot
+        // intercale entre les deux et lise la nouvelle valeur avant que le broadcast
+        // ne soit envoyé, causant une duplication côté client (S6-11)
+        synchronized (emitters) {
+            cache.put(cle, new CachedMessage(msg, maintenant));
+            diffuserAuxClientsInternal(msg, maintenant);
+        }
     }
 
     private void surErreurStream(Throwable t) {
@@ -156,39 +150,54 @@ public class StockBridgeService implements StockBridge {
 
     /**
      * Crée un {@link SseEmitter} pour un client HTTP.
-     * Envoie d'abord le snapshot complet du cache, puis les changements en temps réel.
+     * Envoie d'abord le snapshot complet du cache filtré, puis les changements en temps réel.
+     * 
+     * <p>L'enregistrement de l'abonné ET l'envoi du snapshot se font sous le même verrou
+     * pour garantir l'ordre : si un message gRPC arrive pendant l'envoi du snapshot, il sera
+     * mis en attente et ne sera diffusé qu'après. Cela évite qu'un client reçoive une mise à jour
+     * live avant d'avoir reçu la valeur initiale correspondante (S6-11, ordering).</p>
      *
-     * @param lieuId filtre optionnel (null = tout)
+     * @param lieuId        filtre optionnel (null = tout)
+     * @param groupeSanguin filtre optionnel par groupe sanguin (null = tout)
      * @return l'émetteur SSE à retourner dans le contrôleur
+     * @throws com.service_demandes.exception.RequeteInvalideException si groupeSanguin est invalide (R10)
      */
-    public SseEmitter souscrire(String lieuId) {
-        SseEmitter emitter = new SseEmitter(SSE_TIMEOUT_MS);
-        AbonneSse abonne = new AbonneSse(emitter, lieuId);
-
-        // Fix #2 : enregistrer l'abonné ET envoyer le snapshot sous le même verrou.
-        // Sans ce verrou, une mise à jour live peut arriver entre l'ajout dans abonnes
-        // et l'envoi du snapshot, et le client reçoit l'update avant les données
-        // initiales, laissant des lignes obsolètes sur le dashboard.
-        synchronized (abonnes) {
-            abonnes.add(abonne);
-
-            // Snapshot initial du cache (filtré) envoyé sous le verrou
-            List<NiveauStockMessage> snapshot = obtenirCache(lieuId);
+    public SseEmitter souscrire(String lieuId, String groupeSanguin) {
+        // R10 : valider groupeSanguin dès l'entrée pour rejeter les valeurs inconnues avec 400
+        if (groupeSanguin != null && !groupeSanguin.isBlank()) {
             try {
-                for (NiveauStockMessage msg : snapshot) {
-                    emitter.send(SseEmitter.event()
-                            .name("niveau")
-                            .data(niveauStockVersMap(msg)));
-                }
-            } catch (IOException e) {
-                abonnes.remove(abonne);
-                return emitter;
+                com.service_demandes.entity.GroupeSanguin.valueOf(groupeSanguin.toUpperCase());
+            } catch (IllegalArgumentException e) {
+                throw new com.service_demandes.exception.RequeteInvalideException(
+                        "Groupe sanguin inconnu : '" + groupeSanguin
+                        + "'. Valeurs acceptées : A_POS, A_NEG, B_POS, B_NEG, AB_POS, AB_NEG, O_POS, O_NEG");
             }
         }
 
-        emitter.onCompletion(() -> retirerAbonne(abonne));
-        emitter.onTimeout(() -> retirerAbonne(abonne));
-        emitter.onError(e -> retirerAbonne(abonne));
+        SseEmitter emitter = new SseEmitter(SSE_TIMEOUT_MS);
+        EmitterEntry entry = new EmitterEntry(emitter, lieuId, groupeSanguin);
+
+        emitter.onCompletion(() -> retirer(emitter));
+        emitter.onTimeout(() -> retirer(emitter));
+        emitter.onError(e -> retirer(emitter));
+
+        // Enregistrement + snapshot sous le même verrou pour garantir l'ordre
+        synchronized (emitters) {
+            emitters.add(entry);
+
+            // Snapshot initial du cache filtré
+            List<CachedMessage> snapshot = obtenirCache(lieuId, groupeSanguin);
+            try {
+                for (CachedMessage cached : snapshot) {
+                    emitter.send(SseEmitter.event()
+                            .name("niveau")
+                            .data(niveauStockVersMap(cached.message(), cached.timestamp())));
+                }
+            } catch (IOException e) {
+                emitters.remove(entry);
+                log.debug("Échec d'envoi du snapshot SSE, client retiré");
+            }
+        }
 
         return emitter;
     }
@@ -225,14 +234,14 @@ public class StockBridgeService implements StockBridge {
         }
 
         return cache.values().stream()
-                .filter(msg -> lieuId == null || lieuId.isBlank() || lieuId.equals(msg.getLieuId()))
-                .filter(msg -> groupeStr == null || groupeStr.isBlank()
-                        || groupeStr.equalsIgnoreCase(msg.getGroupeSanguin().name()))
+                .filter(cached -> lieuId == null || lieuId.isBlank() || lieuId.equals(cached.message().getLieuId()))
+                .filter(cached -> groupeStr == null || groupeStr.isBlank()
+                        || groupeStr.equalsIgnoreCase(cached.message().getGroupeSanguin().name()))
                 .sorted(java.util.Comparator
-                        .comparing(NiveauStockMessage::getLieuId)
-                        .thenComparing(m -> m.getGroupeSanguin().name())
-                        .thenComparing(m -> m.getComposant().name()))
-                .map(this::niveauStockVersMap)
+                        .comparing((CachedMessage c) -> c.message().getLieuId())
+                        .thenComparing(c -> c.message().getGroupeSanguin().name())
+                        .thenComparing(c -> c.message().getComposant().name()))
+                .map(cached -> niveauStockVersMap(cached.message(), cached.timestamp()))
                 .toList();
     }
 
@@ -245,55 +254,59 @@ public class StockBridgeService implements StockBridge {
     // Helpers privés
     // -------------------------------------------------------------------------
 
-    private List<NiveauStockMessage> obtenirCache(String lieuId) {
+    private List<CachedMessage> obtenirCache(String lieuId, String groupeSanguin) {
         return cache.values().stream()
-                .filter(msg -> lieuId == null || lieuId.isBlank() || lieuId.equals(msg.getLieuId()))
+                .filter(cached -> lieuId == null || lieuId.isBlank() || lieuId.equals(cached.message().getLieuId()))
+                .filter(cached -> groupeSanguin == null || groupeSanguin.isBlank()
+                        || groupeSanguin.equalsIgnoreCase(cached.message().getGroupeSanguin().name()))
                 .toList();
     }
 
-    private void diffuserAuxClients(NiveauStockMessage msg) {
-        List<AbonneSse> morts = new ArrayList<>();
-        // Fix #3 : appliquer le filtre lieuId de chaque abonné lors des diffusions live.
-        // Sans ce filtre, un client souscrit avec ?lieuId=X recevait aussi les messages
-        // des autres lieux après le snapshot initial.
-        synchronized (abonnes) {
-            for (AbonneSse abonne : abonnes) {
-                if (abonne.lieuId() != null && !abonne.lieuId().isBlank()
-                        && !abonne.lieuId().equals(msg.getLieuId())) {
-                    continue; // ce message ne concerne pas ce client
-                }
-                try {
-                    abonne.emitter().send(SseEmitter.event()
-                            .name("niveau")
-                            .data(niveauStockVersMap(msg)));
-                } catch (IOException e) {
-                    morts.add(abonne);
-                }
+    private void diffuserAuxClientsInternal(NiveauStockMessage msg, Instant timestamp) {
+        // ATTENTION : cette méthode doit être appelée sous synchronized(emitters)
+        List<EmitterEntry> mortes = new ArrayList<>();
+        for (EmitterEntry entry : emitters) {
+            // Appliquer les filtres propres à chaque abonné SSE
+            if (entry.lieuId() != null && !entry.lieuId().isBlank()
+                    && !entry.lieuId().equals(msg.getLieuId())) {
+                continue;
             }
-            abonnes.removeAll(morts);
+            if (entry.groupeSanguin() != null && !entry.groupeSanguin().isBlank()
+                    && !entry.groupeSanguin().equalsIgnoreCase(msg.getGroupeSanguin().name())) {
+                continue;
+            }
+            try {
+                entry.emitter().send(SseEmitter.event()
+                        .name("niveau")
+                        .data(niveauStockVersMap(msg, timestamp)));
+            } catch (IOException e) {
+                mortes.add(entry);
+            }
         }
-        if (!morts.isEmpty()) {
-            log.debug("{} client(s) SSE déconnecté(s) retiré(s)", morts.size());
+        emitters.removeAll(mortes);
+        if (!mortes.isEmpty()) {
+            log.debug("{} client(s) SSE déconnecté(s) retiré(s)", mortes.size());
         }
     }
 
     private void envoyerKeepalive() {
-        List<AbonneSse> morts = new ArrayList<>();
-        synchronized (abonnes) {
-            for (AbonneSse abonne : abonnes) {
+        List<EmitterEntry> mortes = new ArrayList<>();
+        synchronized (emitters) {
+            for (EmitterEntry entry : emitters) {
                 try {
-                    abonne.emitter().send(SseEmitter.event().comment("keepalive"));
+                    // Un commentaire SSE (ligne commençant par ":") maintient la connexion
+                    entry.emitter().send(SseEmitter.event().comment("keepalive"));
                 } catch (IOException e) {
-                    morts.add(abonne);
+                    mortes.add(entry);
                 }
             }
-            abonnes.removeAll(morts);
+            emitters.removeAll(mortes);
         }
     }
 
-    private void retirerAbonne(AbonneSse abonne) {
-        synchronized (abonnes) {
-            abonnes.remove(abonne);
+    private void retirer(SseEmitter emitter) {
+        synchronized (emitters) {
+            emitters.removeIf(e -> e.emitter() == emitter);
         }
     }
 
@@ -303,24 +316,26 @@ public class StockBridgeService implements StockBridge {
 
     /**
      * Convertit un {@link NiveauStockMessage} proto en {@code Map<String, Object>}
-     * sérialisable en JSON par Jackson sans dépendance à protobuf-java-util.
+     * dont les clés correspondent au schéma OpenAPI {@code NiveauStock} :
+     * {@code lieuId, lieuNom, groupeSanguin, composant, quantite, seuilAlerte, niveau, timestamp}.
+     * <p>
+     * Le {@code seuilAlerte} provient directement du proto (champ configuré dans service-don-stock).
+     * {@code timestamp} est l'instant de réception du message par ce pont.
+     * </p>
+     *
+     * @param msg       le message proto reçu du stream gRPC
+     * @param timestamp l'instant de réception du message (préservé depuis le cache)
      */
-    private Map<String, Object> niveauStockVersMap(NiveauStockMessage msg) {
-        // Les champs obligatoires du schéma NiveauStock (contrat OpenAPI) sont :
-        // lieuId, groupeSanguin, composant, quantite, seuilAlerte, niveau, timestamp.
-        // "disponible" n'est pas dans le schéma ; on utilise "quantite" à la place.
-        // Le timestamp est celui de la réception du message gRPC, pas Instant.now() :
-        // un cache vieux de plusieurs secondes ne doit pas être présenté comme "frais".
-        String cle = cle(msg);
-        java.time.Instant ts = cacheTimestamps.getOrDefault(cle, java.time.Instant.now());
-        return Map.of(
-                "lieuId",        msg.getLieuId(),
-                "groupeSanguin", msg.getGroupeSanguin().name(),
-                "composant",     msg.getComposant().name(),
-                "quantite",      msg.getDisponible(),
-                "seuilAlerte",   msg.getSeuilAlerte(),
-                "niveau",        msg.getNiveau().name(),
-                "timestamp",     ts.toString()
-        );
+    private Map<String, Object> niveauStockVersMap(NiveauStockMessage msg, Instant timestamp) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("lieuId",        msg.getLieuId());
+        map.put("lieuNom",       msg.getLieuNom());
+        map.put("groupeSanguin", msg.getGroupeSanguin().name());
+        map.put("composant",     msg.getComposant().name());
+        map.put("quantite",      msg.getDisponible());
+        map.put("seuilAlerte",   msg.getSeuilAlerte());
+        map.put("niveau",        msg.getNiveau().name());
+        map.put("timestamp",     timestamp.toString());
+        return map;
     }
 }

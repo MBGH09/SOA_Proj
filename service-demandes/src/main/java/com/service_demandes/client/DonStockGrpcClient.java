@@ -59,6 +59,18 @@ public class DonStockGrpcClient implements DonStockClient {
     // -------------------------------------------------------------------------
 
     @PostConstruct
+    void initialiser() {
+        String target = props.getDonStockGrpcTarget();
+        
+        // Conversion de static:// vers dns:/// pour compatibilité avec le resolver par défaut
+        // de gRPC Java (pas de dépendance net.devh dans ce service)
+        if (target.startsWith("static://")) {
+            target = "dns:///" + target.substring("static://".length());
+            log.info("Target converti de static:// vers dns:/// pour résolution DNS native");
+        }
+        
+        log.info("Connexion gRPC Don & Stock → {}", target);
+        channel = ManagedChannelBuilder.forTarget(target)
     void ouvrirCanal() {
         String adresse = config.getDonStockGrpcTarget();
         log.info("Ouverture du canal gRPC vers service-don-stock : {}", adresse);
@@ -115,20 +127,23 @@ public class DonStockGrpcClient implements DonStockClient {
             return blockingStub
                     .withDeadlineAfter(config.getGrpcDeadlineMs(), TimeUnit.MILLISECONDS)
                     .verifierEtReserver(requete);
-        } catch (StatusRuntimeException erreurGrpc) {
-            log.warn("VerifierEtReserver échoué — code gRPC : {}, message : {}",
-                    erreurGrpc.getStatus().getCode(), erreurGrpc.getMessage());
-
-            // Préserver les erreurs permanentes gRPC (NOT_FOUND, etc.) sans conversion
-            if (erreurGrpc.getStatus().getCode() == io.grpc.Status.Code.NOT_FOUND) {
-                throw new DonStockIndisponibleException(
-                        "Don & Stock injoignable (code : " + erreurGrpc.getStatus().getCode() + ")",
-                        erreurGrpc);
+            return mapReponse(reponse);
+        } catch (StatusRuntimeException ex) {
+            io.grpc.Status.Code code = ex.getStatus().getCode();
+            log.warn("gRPC VerifierEtReserver échoué : {} — {}", code, ex.getMessage());
+            
+            // NOT_FOUND ou INVALID_ARGUMENT = erreur permanente (mauvaises données)
+            // Ces erreurs ne doivent PAS passer par le fallback DonStockIndisponibleException
+            // car elles indiquent un problème client terminal (R10)
+            if (code == io.grpc.Status.Code.NOT_FOUND) {
+                throw new IllegalArgumentException("Lieu inconnu : " + commande.lieuId(), ex);
             }
-
-            throw new DonStockIndisponibleException(
-                    "Don & Stock injoignable (code : " + erreurGrpc.getStatus().getCode() + ")",
-                    erreurGrpc);
+            if (code == io.grpc.Status.Code.INVALID_ARGUMENT) {
+                throw new IllegalArgumentException("Paramètres invalides : " + ex.getMessage(), ex);
+            }
+            
+            // Autres codes = panne temporaire (UNAVAILABLE, DEADLINE_EXCEEDED, etc.)
+            throw new DonStockIndisponibleException("Don & Stock indisponible : " + code, ex);
         }
     }
 
@@ -176,21 +191,51 @@ public class DonStockGrpcClient implements DonStockClient {
                 reponse.getEtaMinutes() == 0 ? null : reponse.getEtaMinutes());
     }
 
+    // -------------------------------------------------------------------------
+    // LibererReservation — best-effort notification à Don & Stock
+    // -------------------------------------------------------------------------
+
+    @Override
+    public void libererReservation(UUID demandeId, String reference) {
+        // Le proto donstock.v1 ne définit pas de RPC AnnulerReservation dédiée (gap).
+        // En attendant l'ajout de cette RPC, on appelle ConsulterReservation en best-effort
+        // pour s'assurer que Don & Stock a bien enregistré la demande et peut gérer son cycle
+        // de vie (libération des unités réservées via un job de nettoyage côté Don & Stock).
+        // Si la consultation échoue, on trace mais on ne bloque pas l'annulation côté Demandes.
+        try {
+            consulterReservation(demandeId);
+            log.info("Consultation best-effort réussie pour demande {} (référence {})", demandeId, reference);
+        } catch (Exception e) {
+            log.warn("Échec de la consultation best-effort pour demande {} lors de la libération : {}",
+                    demandeId, e.getMessage());
+        }
+        log.info("Libération marquée côté Demandes pour réservation {} (demande {})", reference, demandeId);
+    }
+
     /**
      * NOT_FOUND signifie que Don & Stock n'a jamais vu cette demande.
      * C'est un cas métier normal (la demande sera rejouée), pas une erreur technique.
+     * INVALID_ARGUMENT est une erreur permanente (mauvais format par exemple).
      */
     private Optional<ConsultationResultat> traiterErreurConsultation(
             UUID demandeId, StatusRuntimeException erreurGrpc) {
-        if (erreurGrpc.getStatus().getCode() == Status.Code.NOT_FOUND) {
+        io.grpc.Status.Code code = erreurGrpc.getStatus().getCode();
+        
+        if (code == Status.Code.NOT_FOUND) {
             log.debug("ConsulterReservation : demande {} absente de Don & Stock (NOT_FOUND)", demandeId);
             return Optional.empty();
         }
-        log.warn("ConsulterReservation échoué pour demande {} — code gRPC : {}",
-                demandeId, erreurGrpc.getStatus().getCode());
+        
+        // INVALID_ARGUMENT = erreur permanente (mauvais format de demandeId par exemple)
+        if (code == Status.Code.INVALID_ARGUMENT) {
+            log.error("ConsulterReservation : paramètres invalides pour demande {} — {}", 
+                    demandeId, erreurGrpc.getMessage());
+            throw new IllegalArgumentException("Paramètres invalides : " + erreurGrpc.getMessage(), erreurGrpc);
+        }
+        
+        log.warn("ConsulterReservation échoué pour demande {} — code gRPC : {}", demandeId, code);
         throw new DonStockIndisponibleException(
-                "ConsulterReservation injoignable (code : " + erreurGrpc.getStatus().getCode() + ")",
-                erreurGrpc);
+                "ConsulterReservation indisponible (code : " + code + ")", erreurGrpc);
     }
 
     @SuppressWarnings("unused")

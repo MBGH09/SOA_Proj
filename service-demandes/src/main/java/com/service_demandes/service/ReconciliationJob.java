@@ -49,17 +49,20 @@ public class ReconciliationJob {
     private final DonStockClient donStock;
     private final DemandeService demandeService;
     private final AppelDonService appelDonService;
+    private final StockBridge stockBridge;
     private final TransactionTemplate transaction;
 
     public ReconciliationJob(DemandeRepository demandes,
                              DonStockClient donStock,
                              DemandeService demandeService,
                              AppelDonService appelDonService,
+                             StockBridge stockBridge,
                              TransactionTemplate transaction) {
         this.demandes = demandes;
         this.donStock = donStock;
         this.demandeService = demandeService;
         this.appelDonService = appelDonService;
+        this.stockBridge = stockBridge;
         this.transaction = transaction;
     }
 
@@ -70,6 +73,14 @@ public class ReconciliationJob {
      */
     @Scheduled(fixedDelayString = "#{${demandes.retry-jobs-interval-sec:60} * 1000L}")
     public void reconcilier() {
+        reconcilierDemandes();
+        verifierAppelsPublics();
+    }
+
+    /**
+     * Réconcilie les demandes EN_ATTENTE et APPROVISIONNEMENT_EN_COURS.
+     */
+    private void reconcilierDemandes() {
         List<Demande> aReconcilier = demandes.findByStatutIn(
                 List.of(StatutDemande.EN_ATTENTE, StatutDemande.APPROVISIONNEMENT_EN_COURS));
 
@@ -94,6 +105,40 @@ public class ReconciliationJob {
             } finally {
                 demandeService.terminerReservation(demande.getId());
             }
+        }
+    }
+
+    /**
+     * Vérifie périodiquement si les appels publics ouverts peuvent être fermés
+     * maintenant que le stock s'est reconstitué.
+     * 
+     * <p>Appelé par le même scheduler que reconcilierDemandes() pour retry la fermeture
+     * après qu'une demande SATISFAITE ait échoué à fermer l'appel (stock bas, stale,
+     * ou bridge indisponible au moment de la transition). Respecte R16.</p>
+     */
+    private void verifierAppelsPublics() {
+        try {
+            // Récupérer tous les appels publics actuellement ouverts
+            List<com.service_demandes.entity.AppelDon> appelsOuverts = 
+                    appelDonService.lister(com.service_demandes.entity.StatutAppelDon.OUVERT);
+            
+            if (appelsOuverts.isEmpty()) {
+                return;
+            }
+
+            log.debug("Vérification de {} appel(s) public(s) ouvert(s) pour fermeture éventuelle", 
+                    appelsOuverts.size());
+
+            for (com.service_demandes.entity.AppelDon appel : appelsOuverts) {
+                try {
+                    fermerAppelsSiStockSuffisant(appel.getGroupeSanguin(), appel.getComposant());
+                } catch (Exception e) {
+                    log.warn("Erreur lors de la vérification de l'appel {} {} : {}",
+                            appel.getGroupeSanguin(), appel.getComposant(), e.getMessage());
+                }
+            }
+        } catch (Exception e) {
+            log.warn("Erreur lors de la vérification des appels publics : {}", e.getMessage());
         }
     }
 
@@ -224,11 +269,98 @@ public class ReconciliationJob {
                 demandes.save(d);
                 log.info("Demande {} passée en SATISFAITE par le job de réconciliation", d.getId());
 
-                // Fermer les appels publics ouverts pour ce groupe + composant UNIQUEMENT
-                // si le stock est revenu au-dessus du seuil (évite de fermer prématurément)
-                appelDonService.fermerAppelsSiStockRecupere(d.getGroupeSanguin(), d.getComposant());
+                // Fermer les appels publics ouverts pour ce groupe + composant si le stock est revenu
+                // La fermeture n'a lieu que si le check réussit (stock suffisant ET frais)
+                fermerAppelsSiStockSuffisant(d.getGroupeSanguin(), d.getComposant());
             });
             return null;
         });
+    }
+
+    /**
+     * Ferme les appels publics pour un groupe/composant donné SI AU MOINS UNE location
+     * a un stock suffisant (niveau MOYEN ou HAUT) avec une observation fraîche.
+     * 
+     * <p>R16 : un appel reste ouvert seulement si PERSONNE ne peut fournir. Dès qu'au moins
+     * une location a du stock frais et suffisant, l'appel peut fermer car le système peut
+     * répondre aux futures demandes depuis cette location.</p>
+     * 
+     * <p>Si le stream gRPC s'est déconnecté après un update MOYEN/HAUT, le cache
+     * peut encore contenir cette valeur pendant plusieurs minutes alors que le stock
+     * réel est retombé BAS. On exige donc une observation récente (< 60 s).</p>
+     */
+    private void fermerAppelsSiStockSuffisant(
+            com.service_demandes.entity.GroupeSanguin groupe,
+            com.service_demandes.entity.Composant composant) {
+
+        try {
+            // Vérifier que le stream est connecté (cache pas vide ou stream actif)
+            if (!stockBridge.estConnecte()) {
+                log.debug("Stock bridge déconnecté — appels publics {} / {} maintenus ouverts",
+                        groupe, composant);
+                return;
+            }
+
+            // Consulter TOUS les niveaux pour ce groupe/composant (toutes locations)
+            List<Map<String, Object>> niveaux = stockBridge.obtenirNiveaux(null, groupe.name());
+
+            List<Map<String, Object>> niveauxCibles = niveaux.stream()
+                    .filter(n -> groupe.name().equals(n.get("groupeSanguin")))
+                    .filter(n -> composant.name().equals(n.get("composant")))
+                    .toList();
+
+            if (niveauxCibles.isEmpty()) {
+                log.debug("Aucun niveau de stock trouvé pour {} / {} — appels maintenus ouverts",
+                        groupe, composant);
+                return;
+            }
+
+            // R16 : chercher AU MOINS UNE location avec stock suffisant ET frais
+            java.time.Instant maintenant = java.time.Instant.now();
+            boolean auMoinsUneLocationSuffisante = false;
+            StringBuilder details = new StringBuilder();
+
+            for (Map<String, Object> niveau : niveauxCibles) {
+                String lieuId = (String) niveau.get("lieuId");
+                String niveauStr = (String) niveau.get("niveau");
+                String timestampStr = (String) niveau.get("timestamp");
+
+                // Vérifier que l'observation est fraîche (< 60 secondes, strictement)
+                java.time.Instant timestamp = java.time.Instant.parse(timestampStr);
+                java.time.Duration age = java.time.Duration.between(timestamp, maintenant);
+                
+                boolean estFrais = age.getSeconds() < 60;
+                boolean estSuffisant = "MOYEN".equals(niveauStr) || "HAUT".equals(niveauStr);
+
+                details.append(String.format("\n  - %s: %s (observé il y a %ds)%s%s",
+                        lieuId, niveauStr, age.getSeconds(),
+                        estFrais ? "" : " [STALE]",
+                        (estFrais && estSuffisant) ? " ✓" : ""));
+
+                if (estFrais && estSuffisant) {
+                    auMoinsUneLocationSuffisante = true;
+                    // Continue pour logger toutes les locations
+                }
+            }
+
+            if (auMoinsUneLocationSuffisante) {
+                log.info("Stock {} / {} suffisant dans au moins une location (sur {}):{} — fermeture des appels publics",
+                        groupe, composant, niveauxCibles.size(), details);
+                appelDonService.fermerAutomatiquement(groupe, composant);
+            } else {
+                log.debug("Stock {} / {} insuffisant ou stale dans toutes les {} location(s):{} — appels maintenus ouverts",
+                        groupe, composant, niveauxCibles.size(), details);
+            }
+        } catch (Exception e) {
+            // Si le stock bridge est indisponible, on ne ferme pas les appels par prudence
+            log.warn("Impossible de vérifier le niveau de stock pour {} / {} : {} — appels maintenus ouverts",
+                    groupe, composant, e.getMessage());
+        }
+    }
+}
+            // Si le stock bridge est indisponible, on ne ferme pas les appels par prudence
+            log.warn("Impossible de vérifier le niveau de stock pour {} / {} : {} — appels maintenus ouverts",
+                    groupe, composant, e.getMessage());
+        }
     }
 }
