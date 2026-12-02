@@ -51,7 +51,7 @@ class RendezVousServiceTest {
         AjournementRepository ajournementRepository =
                 mock(AjournementRepository.class);
 
-        when(donneurRepository.findById(9L))
+        when(donneurRepository.findByIdForUpdate(9L))
                 .thenReturn(Optional.empty());
 
         RendezVousService service =
@@ -127,7 +127,7 @@ class RendezVousServiceTest {
     @Test
     void configuredDonorCanCreateOnlyForItsMappedRecord() {
         DonneurRepository donneurRepository = mock(DonneurRepository.class);
-        when(donneurRepository.findById(3L)).thenReturn(Optional.empty());
+        when(donneurRepository.findByIdForUpdate(3L)).thenReturn(Optional.empty());
         RendezVousService service = new RendezVousService(
                 mock(RendezVousRepository.class),
                 donneurRepository,
@@ -160,7 +160,7 @@ class RendezVousServiceTest {
         donor.setId(3L);
         Centre centre = centre(1L);
         Creneau slot = slot(6L, centre, 11, 2);
-        when(donneurRepository.findById(3L)).thenReturn(Optional.of(donor));
+        when(donneurRepository.findByIdForUpdate(3L)).thenReturn(Optional.of(donor));
         when(centreRepository.findById(1L)).thenReturn(Optional.of(centre));
         when(creneauRepository.findByIdForUpdate(6L)).thenReturn(Optional.of(slot));
 
@@ -203,6 +203,114 @@ class RendezVousServiceTest {
                 () -> service.annuler(5L, "donor", "DONOR"));
 
         assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
+        verify(rendezVousRepository, never()).save(any(RendezVous.class));
+    }
+
+    @Test
+    void donorListReturnsOnlyItsOwnAppointments() {
+        RendezVousRepository rendezVousRepository = mock(RendezVousRepository.class);
+        when(rendezVousRepository.findByDonneurId(3L))
+                .thenReturn(List.of(appointmentForDonor(3L)));
+
+        List<RendezVousResponse> responses = new RendezVousService(
+                rendezVousRepository,
+                mock(DonneurRepository.class),
+                mock(CentreRepository.class),
+                mock(CreneauRepository.class),
+                mock(EligibilityService.class),
+                mock(AjournementRepository.class),
+                donorIdentity())
+                .getAll("donor", "DONOR");
+
+        assertEquals(1, responses.size());
+        assertEquals(3L, responses.get(0).donneurId());
+        verify(rendezVousRepository).findByDonneurId(3L);
+        verify(rendezVousRepository, never()).findAll();
+    }
+
+    @Test
+    void donorCannotReadAnotherDonorsAppointmentById() {
+        RendezVousRepository rendezVousRepository = mock(RendezVousRepository.class);
+        when(rendezVousRepository.findById(5L))
+                .thenReturn(Optional.of(appointmentForDonor(9L)));
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> new RendezVousService(
+                        rendezVousRepository,
+                        mock(DonneurRepository.class),
+                        mock(CentreRepository.class),
+                        mock(CreneauRepository.class),
+                        mock(EligibilityService.class),
+                        mock(AjournementRepository.class),
+                        donorIdentity())
+                        .getById(5L, "donor", "DONOR"));
+
+        assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
+    }
+
+    @Test
+    void donorCannotListAnotherDonorsAppointments() {
+        RendezVousRepository rendezVousRepository = mock(RendezVousRepository.class);
+        RendezVousService service = new RendezVousService(
+                rendezVousRepository,
+                mock(DonneurRepository.class),
+                mock(CentreRepository.class),
+                mock(CreneauRepository.class),
+                mock(EligibilityService.class),
+                mock(AjournementRepository.class),
+                donorIdentity());
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> service.getByDonneur(9L, "donor", "DONOR"));
+
+        assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
+        verify(rendezVousRepository, never()).findByDonneurId(9L);
+    }
+
+    @Test
+    void createLocksDonorBeforeCheckingTheSameDayRule() {
+        RendezVousRepository rendezVousRepository = mock(RendezVousRepository.class);
+        DonneurRepository donneurRepository = mock(DonneurRepository.class);
+        CentreRepository centreRepository = mock(CentreRepository.class);
+        CreneauRepository creneauRepository = mock(CreneauRepository.class);
+        EligibilityService eligibilityService = mock(EligibilityService.class);
+        AjournementRepository ajournementRepository = mock(AjournementRepository.class);
+        Donneur donor = new Donneur();
+        donor.setId(3L);
+        Centre centre = centre(1L);
+        Creneau targetSlot = slot(6L, centre, 11, 2);
+        RendezVous existingAppointment = appointmentForDonor(3L);
+        existingAppointment.setCreneau(slot(4L, centre, 9, 2));
+        when(donneurRepository.findByIdForUpdate(3L)).thenReturn(Optional.of(donor));
+        when(centreRepository.findById(1L)).thenReturn(Optional.of(centre));
+        when(creneauRepository.findByIdForUpdate(6L)).thenReturn(Optional.of(targetSlot));
+        when(eligibilityService.verifier(donor, false))
+                .thenReturn(new EligibilityResponse(true, ""));
+        when(ajournementRepository.findByDonneurId(3L)).thenReturn(List.of());
+        when(rendezVousRepository.countByCreneauIdAndStatut(6L, "PLANIFIE")).thenReturn(0L);
+        when(rendezVousRepository.findByDonneurIdAndStatut(3L, "PLANIFIE"))
+                .thenReturn(List.of(existingAppointment));
+
+        RendezVousService service = new RendezVousService(
+                rendezVousRepository,
+                donneurRepository,
+                centreRepository,
+                creneauRepository,
+                eligibilityService,
+                ajournementRepository,
+                donorIdentity());
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> service.create(
+                        new RendezVousRequest(3L, 1L, 6L, "EN_LIGNE"),
+                        "staff",
+                        "STAFF_CENTRE"));
+
+        assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
+        verify(donneurRepository).findByIdForUpdate(3L);
         verify(rendezVousRepository, never()).save(any(RendezVous.class));
     }
 
@@ -270,6 +378,7 @@ class RendezVousServiceTest {
         appointment.setCanal("EN_LIGNE");
 
         when(rendezVousRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(appointment));
+        when(donneurRepository.findByIdForUpdate(3L)).thenReturn(Optional.of(donor));
         when(creneauRepository.findByIdForUpdate(6L)).thenReturn(Optional.of(newSlot));
         when(eligibilityService.verifier(donor, false))
                 .thenReturn(new EligibilityResponse(true, ""));
@@ -314,6 +423,7 @@ class RendezVousServiceTest {
         Creneau fullSlot = slot(6L, centre(2L), 11, 1);
 
         when(rendezVousRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(appointment));
+        when(donneurRepository.findByIdForUpdate(3L)).thenReturn(Optional.of(donor));
         when(creneauRepository.findByIdForUpdate(6L)).thenReturn(Optional.of(fullSlot));
         when(eligibilityService.verifier(donor, false))
                 .thenReturn(new EligibilityResponse(true, ""));

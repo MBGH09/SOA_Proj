@@ -20,22 +20,25 @@ tags:
 
 paths:
 
-  /api/donneurs:
+  /api/v1/donneurs:
 
     get:
       tags: [Donneurs]
-      summary: Liste des donneurs
+      summary: Lister les donneurs autorisés
       operationId: getAllDonneurs
+      description: Les donneurs ne reçoivent que leur propre fiche; le personnel et les administrateurs peuvent lister toutes les fiches.
 
       responses:
         "200":
-          description: Liste des donneurs
+          description: Liste autorisée des donneurs
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: "#/components/schemas/Donneur"
+        "403":
+          description: Accès aux donneurs interdit
 
     post:
       tags: [Donneurs]
@@ -57,12 +60,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/Donneur"
 
-  /api/donneurs/{id}:
+  /api/v1/donneurs/{id}:
 
     get:
       tags: [Donneurs]
-      summary: Rechercher un donneur par id
+      summary: Consulter une fiche donneur autorisée
       operationId: getDonneurById
+      description: Un donneur peut consulter uniquement sa propre fiche; le personnel et les administrateurs peuvent consulter toute fiche.
 
       parameters:
         - name: id
@@ -82,6 +86,8 @@ paths:
 
         "404":
           description: Donneur introuvable
+        "403":
+          description: Accès à cette fiche donneur interdit
 
     put:
       tags: [Donneurs]
@@ -425,12 +431,15 @@ paths:
 
     get:
       tags: [RendezVous]
-      summary: Lister les rendez-vous
+      summary: Lister les rendez-vous autorisés
       operationId: getAllRendezVous
+      description: Un donneur reçoit uniquement ses rendez-vous; le personnel et les administrateurs peuvent consulter la liste complète.
 
       responses:
         "200":
-          description: Liste des rendez-vous
+          description: Liste autorisée des rendez-vous
+        "403":
+          description: Accès aux rendez-vous interdit
 
     post:
       tags: [RendezVous]
@@ -456,6 +465,28 @@ paths:
         "409":
           description: Créneau complet, donneur inéligible ou rendez-vous déjà prévu ce jour
 
+  /api/v1/rendez-vous/donneur/{id}:
+
+    get:
+      tags: [RendezVous]
+      summary: Lister les rendez-vous d'un donneur autorisé
+      operationId: getRendezVousByDonneur
+      description: Un donneur ne peut consulter que ses propres rendez-vous; le personnel et les administrateurs peuvent consulter ceux de tout donneur.
+
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+
+      responses:
+        "200":
+          description: Rendez-vous du donneur
+        "403":
+          description: Accès aux rendez-vous de ce donneur interdit
+
   /api/v1/rendez-vous/{id}:
 
     get:
@@ -474,6 +505,10 @@ paths:
       responses:
         "200":
           description: Rendez-vous trouvé
+        "403":
+          description: Accès à ce rendez-vous interdit
+        "404":
+          description: Rendez-vous introuvable
 
     patch:
       tags: [RendezVous]

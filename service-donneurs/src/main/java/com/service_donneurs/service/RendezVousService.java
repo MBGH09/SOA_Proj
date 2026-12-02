@@ -53,15 +53,25 @@ public class RendezVousService {
         this.donorIdentity = donorIdentity;
     }
 
-    public List<RendezVousResponse> getAll() {
+    public List<RendezVousResponse> getAll(String userId, String userRole) {
+        List<RendezVous> rendezVous;
+        if (isStaff(userRole)) {
+            rendezVous = rendezVousRepository.findAll();
+        } else if ("DONOR".equalsIgnoreCase(userRole)) {
+            Long donneurId = donorIdentity.resolveDonorId(userId)
+                    .orElseThrow(this::forbiddenAccess);
+            rendezVous = rendezVousRepository.findByDonneurId(donneurId);
+        } else {
+            throw forbiddenAccess();
+        }
 
-        return rendezVousRepository.findAll()
+        return rendezVous
                 .stream()
                 .map(this::toResponse)
                 .toList();
     }
 
-    public RendezVousResponse getById(Long id) {
+    public RendezVousResponse getById(Long id, String userId, String userRole) {
 
         RendezVous rdv = rendezVousRepository.findById(id)
                 .orElseThrow(() ->
@@ -69,10 +79,18 @@ public class RendezVousService {
                                 HttpStatus.NOT_FOUND,
                                 "Rendez-vous introuvable"));
 
+        requireDonorAccess(
+                rdv.getDonneur() == null ? null : rdv.getDonneur().getId(),
+                userId,
+                userRole);
         return toResponse(rdv);
     }
 
-    public List<RendezVousResponse> getByDonneur(Long donneurId) {
+    public List<RendezVousResponse> getByDonneur(
+            Long donneurId,
+            String userId,
+            String userRole) {
+        requireDonorAccess(donneurId, userId, userRole);
 
         return rendezVousRepository.findByDonneurId(donneurId)
                 .stream()
@@ -97,7 +115,7 @@ public class RendezVousService {
         requireDonorAccess(request.donneurId(), userId, userRole);
 
         Donneur donneur = donneurRepository
-                .findById(request.donneurId())
+                .findByIdForUpdate(request.donneurId())
                 .orElseThrow(() ->
                         new ResponseStatusException(
                                 HttpStatus.NOT_FOUND,
@@ -165,6 +183,10 @@ public class RendezVousService {
 
         Long donneurId = rdv.getDonneur() == null ? null : rdv.getDonneur().getId();
         requireDonorAccess(donneurId, userId, userRole);
+        Donneur donneur = donneurRepository.findByIdForUpdate(donneurId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Donneur introuvable"));
         if (!"PLANIFIE".equals(rdv.getStatut())) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
@@ -187,10 +209,6 @@ public class RendezVousService {
                     "Créneau sans centre: " + nouveauCreneau.getId());
         }
 
-        Donneur donneur = rdv.getDonneur();
-        if (donneur == null) {
-            throw new IllegalStateException("Rendez-vous sans donneur: " + id);
-        }
         validateBooking(donneur, nouveauCreneau, rdv.getId());
 
         rdv.setCreneau(nouveauCreneau);
@@ -229,15 +247,25 @@ public class RendezVousService {
     }
 
     private void requireDonorAccess(Long donneurId, String userId, String userRole) {
-        boolean staff = "STAFF_CENTRE".equalsIgnoreCase(userRole)
-                || "ADMIN".equalsIgnoreCase(userRole);
+        boolean staff = isStaff(userRole);
         boolean owner = "DONOR".equalsIgnoreCase(userRole)
                 && donorIdentity.matchesDonor(userId, donneurId);
         if (!staff && !owner) {
             throw new ResponseStatusException(
                     HttpStatus.FORBIDDEN,
-                    "Modification du rendez-vous interdite");
+                    "Accès au rendez-vous interdit");
         }
+    }
+
+    private boolean isStaff(String userRole) {
+        return "STAFF_CENTRE".equalsIgnoreCase(userRole)
+                || "ADMIN".equalsIgnoreCase(userRole);
+    }
+
+    private ResponseStatusException forbiddenAccess() {
+        return new ResponseStatusException(
+                HttpStatus.FORBIDDEN,
+                "Accès au rendez-vous interdit");
     }
 
     private void validateBooking(

@@ -23,15 +23,28 @@ public class DonneurService {
         this.donorIdentity = donorIdentity;
     }
 
-    public List<DonneurResponse> getAll() {
-        return donneurRepository.findAll().stream()
-                .map(this::toResponse)
-                .toList();
+    public List<DonneurResponse> getAll(String userId, String userRole) {
+        if (isStaff(userRole)) {
+            return donneurRepository.findAll().stream()
+                    .map(this::toResponse)
+                    .toList();
+        }
+        if (!"DONOR".equalsIgnoreCase(userRole)) {
+            throw forbiddenRead();
+        }
+
+        Long donorId = donorIdentity.resolveDonorId(userId)
+                .orElseThrow(this::forbiddenRead);
+        return donneurRepository.findById(donorId)
+                .map(donneur -> List.of(toResponse(donneur)))
+                .orElseGet(List::of);
     }
 
-    public DonneurResponse getById(Long id) {
-        return toResponse(donneurRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Donneur introuvable")));
+    public DonneurResponse getById(Long id, String userId, String userRole) {
+        Donneur donneur = donneurRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Donneur introuvable"));
+        requireReadAccess(donneur.getId(), userId, userRole);
+        return toResponse(donneur);
     }
 
     public DonneurResponse create(DonneurRequest request) {
@@ -116,8 +129,7 @@ public class DonneurService {
     }
 
     private void requireMutationAccess(Long donneurId, String userId, String userRole) {
-        boolean staff = "STAFF_CENTRE".equalsIgnoreCase(userRole)
-                || "ADMIN".equalsIgnoreCase(userRole);
+        boolean staff = isStaff(userRole);
         boolean owner = "DONOR".equalsIgnoreCase(userRole)
                 && donorIdentity.matchesDonor(userId, donneurId);
         if (!staff && !owner) {
@@ -125,6 +137,25 @@ public class DonneurService {
                     HttpStatus.FORBIDDEN,
                     "Modification du donneur interdite");
         }
+    }
+
+    private void requireReadAccess(Long donneurId, String userId, String userRole) {
+        if (!isStaff(userRole)
+                && !("DONOR".equalsIgnoreCase(userRole)
+                        && donorIdentity.matchesDonor(userId, donneurId))) {
+            throw forbiddenRead();
+        }
+    }
+
+    private boolean isStaff(String userRole) {
+        return "STAFF_CENTRE".equalsIgnoreCase(userRole)
+                || "ADMIN".equalsIgnoreCase(userRole);
+    }
+
+    private ResponseStatusException forbiddenRead() {
+        return new ResponseStatusException(
+                HttpStatus.FORBIDDEN,
+                "Lecture du donneur interdite");
     }
 
     private DonneurResponse toResponse(Donneur donneur) {

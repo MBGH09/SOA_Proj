@@ -21,23 +21,29 @@ public class RendezVousController {
     }
 
     @GetMapping
-    public List<RendezVousResponse> getAll() {
+    public List<RendezVousResponse> getAll(
+            @RequestHeader(name = "X-User-Id", required = false) String userId,
+            @RequestHeader(name = "X-User-Role", required = false) String userRole) {
 
-        return rendezVousService.getAll();
+        return rendezVousService.getAll(userId, userRole);
     }
 
     @GetMapping("/{id}")
     public RendezVousResponse getById(
-            @PathVariable Long id) {
+            @PathVariable Long id,
+            @RequestHeader(name = "X-User-Id", required = false) String userId,
+            @RequestHeader(name = "X-User-Role", required = false) String userRole) {
 
-        return rendezVousService.getById(id);
+        return rendezVousService.getById(id, userId, userRole);
     }
 
     @GetMapping("/donneur/{id}")
     public List<RendezVousResponse> getByDonneur(
-            @PathVariable Long id) {
+            @PathVariable Long id,
+            @RequestHeader(name = "X-User-Id", required = false) String userId,
+            @RequestHeader(name = "X-User-Role", required = false) String userRole) {
 
-        return rendezVousService.getByDonneur(id);
+        return rendezVousService.getByDonneur(id, userId, userRole);
     }
 
   @PostMapping

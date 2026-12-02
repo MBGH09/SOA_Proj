@@ -21,13 +21,18 @@ public class DonneurController {
     }
 
     @GetMapping
-    public List<DonneurResponse> getAll() {
-        return donneurService.getAll();
+    public List<DonneurResponse> getAll(
+            @RequestHeader(name = "X-User-Id", required = false) String userId,
+            @RequestHeader(name = "X-User-Role", required = false) String userRole) {
+        return donneurService.getAll(userId, userRole);
     }
 
     @GetMapping("/{id}")
-    public DonneurResponse getById(@PathVariable Long id) {
-        return donneurService.getById(id);
+    public DonneurResponse getById(
+            @PathVariable Long id,
+            @RequestHeader(name = "X-User-Id", required = false) String userId,
+            @RequestHeader(name = "X-User-Role", required = false) String userRole) {
+        return donneurService.getById(id, userId, userRole);
     }
 
  @PostMapping
