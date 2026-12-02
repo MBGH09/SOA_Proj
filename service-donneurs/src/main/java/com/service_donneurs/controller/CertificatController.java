@@ -26,7 +26,7 @@ public class CertificatController {
     public ResponseEntity<?> getByDonId(
             @PathVariable Long donId,
             @RequestHeader(name = HttpHeaders.ACCEPT, required = false) String accept,
-            @RequestHeader(name = "X-User-Id", required = false) Long userId,
+            @RequestHeader(name = "X-User-Id", required = false) String userId,
             @RequestHeader(name = "X-User-Role", required = false) String userRole) {
 
         CertificatDonResponse certificat =

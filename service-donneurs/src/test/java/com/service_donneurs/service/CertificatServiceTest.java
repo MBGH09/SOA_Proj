@@ -9,6 +9,7 @@ import com.service_donneurs.model.Don;
 import com.service_donneurs.model.Donneur;
 import com.service_donneurs.model.EtapeDonType;
 import com.service_donneurs.config.BloodRulesProperties;
+import com.service_donneurs.config.DonorIdentityProperties;
 import com.service_donneurs.repository.DonRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
@@ -27,9 +28,9 @@ class CertificatServiceTest {
     void ownerCanReadAnIssuedCertificateWithoutHealthData() {
         DonRepository donRepository = mock(DonRepository.class);
         when(donRepository.findById(8L)).thenReturn(Optional.of(completedDon()));
-        CertificatService service = new CertificatService(donRepository, new BloodRulesProperties());
+        CertificatService service = service(donRepository);
 
-        var response = service.getByDonId(8L, 3L, "DONOR");
+        var response = service.getByDonId(8L, "3", "DONOR");
 
         assertEquals("EMIS", response.statut());
         assertEquals("CERT-8", response.numeroCertificat());
@@ -44,15 +45,26 @@ class CertificatServiceTest {
     }
 
     @Test
+    void configuredDemoDonorSubjectCanReadItsMappedCertificate() {
+        DonRepository donRepository = mock(DonRepository.class);
+        when(donRepository.findById(8L)).thenReturn(Optional.of(completedDon()));
+        CertificatService service = service(donRepository);
+
+        var response = service.getByDonId(8L, "donor", "DONOR");
+
+        assertEquals("EMIS", response.statut());
+    }
+
+    @Test
     void completedDonationCanReturnCertificatePreparationStatus() {
         DonRepository donRepository = mock(DonRepository.class);
         Don don = completedDon();
         don.setCertificatStatut(CertificatStatut.A_EMETTRE);
         don.setNumeroCertificat(null);
         when(donRepository.findById(8L)).thenReturn(Optional.of(don));
-        CertificatService service = new CertificatService(donRepository, new BloodRulesProperties());
+        CertificatService service = service(donRepository);
 
-        var response = service.getByDonId(8L, 3L, "DONOR");
+        var response = service.getByDonId(8L, "3", "DONOR");
 
         assertEquals("EN_PREPARATION", response.statut());
         assertNull(response.numeroCertificat());
@@ -62,13 +74,24 @@ class CertificatServiceTest {
     void anotherDonorCannotReadTheCertificate() {
         DonRepository donRepository = mock(DonRepository.class);
         when(donRepository.findById(8L)).thenReturn(Optional.of(completedDon()));
-        CertificatService service = new CertificatService(donRepository, new BloodRulesProperties());
+        CertificatService service = service(donRepository);
 
         ResponseStatusException exception = assertThrows(
                 ResponseStatusException.class,
-                () -> service.getByDonId(8L, 9L, "DONOR"));
+                () -> service.getByDonId(8L, "9", "DONOR"));
 
         assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
+    }
+
+    @Test
+    void staffCanReadCertificateWithNonNumericLoginIdentity() {
+        DonRepository donRepository = mock(DonRepository.class);
+        when(donRepository.findById(8L)).thenReturn(Optional.of(completedDon()));
+        CertificatService service = service(donRepository);
+
+        var response = service.getByDonId(8L, "staff", "STAFF_CENTRE");
+
+        assertEquals("EMIS", response.statut());
     }
 
     @Test
@@ -77,11 +100,11 @@ class CertificatServiceTest {
         Don don = completedDon();
         don.setEtape(EtapeDonType.PRELEVEMENT);
         when(donRepository.findById(8L)).thenReturn(Optional.of(don));
-        CertificatService service = new CertificatService(donRepository, new BloodRulesProperties());
+        CertificatService service = service(donRepository);
 
         ResponseStatusException exception = assertThrows(
                 ResponseStatusException.class,
-                () -> service.getByDonId(8L, 3L, "DONOR"));
+                () -> service.getByDonId(8L, "3", "DONOR"));
 
         assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
     }
@@ -91,7 +114,7 @@ class CertificatServiceTest {
         DonRepository donRepository = mock(DonRepository.class);
         when(donRepository.findByNumeroCertificat("CERT-8"))
                 .thenReturn(Optional.of(completedDon()));
-        CertificatService service = new CertificatService(donRepository, new BloodRulesProperties());
+        CertificatService service = service(donRepository);
 
         var response = service.verifierParNumero("CERT-8");
 
@@ -107,7 +130,7 @@ class CertificatServiceTest {
         don.setCertificatStatut(CertificatStatut.A_EMETTRE);
         don.setNumeroCertificat(null);
         when(donRepository.findByNumeroCertificat("CERT-8")).thenReturn(Optional.of(don));
-        CertificatService service = new CertificatService(donRepository, new BloodRulesProperties());
+        CertificatService service = service(donRepository);
 
         ResponseStatusException exception = assertThrows(
                 ResponseStatusException.class,
@@ -133,5 +156,12 @@ class CertificatServiceTest {
         don.setDonneur(donneur);
         don.setCentre(centre);
         return don;
+    }
+
+    private static CertificatService service(DonRepository donRepository) {
+        DonorIdentityProperties donorIdentity = new DonorIdentityProperties();
+        donorIdentity.setDemoDonorSubject("donor");
+        donorIdentity.setDemoDonorId(3L);
+        return new CertificatService(donRepository, new BloodRulesProperties(), donorIdentity);
     }
 }

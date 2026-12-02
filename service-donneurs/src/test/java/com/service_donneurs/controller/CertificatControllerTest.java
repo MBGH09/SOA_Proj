@@ -1,6 +1,7 @@
 package com.service_donneurs.controller;
 
 import com.service_donneurs.dto.CertificatVerificationResponse;
+import com.service_donneurs.dto.CertificatDonResponse;
 import com.service_donneurs.exception.GlobalExceptionHandler;
 import com.service_donneurs.service.CertificatService;
 import java.time.LocalDate;
@@ -35,5 +36,29 @@ class CertificatControllerTest {
                         "{\"valid\":true,\"date\":\"2026-12-01\",\"centre\":\"Centre Sfax\"}"));
 
         verify(service).verifierParNumero("CERT-8");
+    }
+
+    @Test
+    void privateCertificateRouteAcceptsStaffLoginAsIdentityHeader() throws Exception {
+        CertificatService service = mock(CertificatService.class);
+        when(service.getByDonId(8L, "staff", "STAFF_CENTRE")).thenReturn(
+                new CertificatDonResponse(
+                        "EMIS",
+                        "CERT-8",
+                        "DON-8",
+                        LocalDate.of(2026, 12, 1),
+                        "Amira Ben Salem",
+                        "****5678",
+                        "Centre Sfax",
+                        450,
+                        "CNTS"));
+        MockMvc mockMvc = standaloneSetup(new CertificatController(service)).build();
+
+        mockMvc.perform(get("/api/v1/dons/8/certificat")
+                        .header("X-User-Id", "staff")
+                        .header("X-User-Role", "STAFF_CENTRE"))
+                .andExpect(status().isOk());
+
+        verify(service).getByDonId(8L, "staff", "STAFF_CENTRE");
     }
 }

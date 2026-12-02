@@ -7,6 +7,7 @@ import com.lowagie.text.DocumentException;
 import com.lowagie.text.Paragraph;
 import com.lowagie.text.pdf.PdfWriter;
 import com.service_donneurs.config.BloodRulesProperties;
+import com.service_donneurs.config.DonorIdentityProperties;
 import com.service_donneurs.dto.CertificatDonResponse;
 import com.service_donneurs.dto.CertificatVerificationResponse;
 import com.service_donneurs.model.CertificatStatut;
@@ -23,14 +24,25 @@ public class CertificatService {
 
     private final DonRepository donRepository;
     private final BloodRulesProperties rules;
+    private final DonorIdentityProperties donorIdentity;
 
-    public CertificatService(DonRepository donRepository, BloodRulesProperties rules) {
+    public CertificatService(
+            DonRepository donRepository,
+            BloodRulesProperties rules,
+            DonorIdentityProperties donorIdentity) {
         this.donRepository = donRepository;
         this.rules = rules;
+        this.donorIdentity = donorIdentity;
+        if (donorIdentity.getDemoDonorSubject() == null
+                || donorIdentity.getDemoDonorSubject().isBlank()
+                || donorIdentity.getDemoDonorId() == null
+                || donorIdentity.getDemoDonorId() <= 0) {
+            throw new IllegalStateException("Identite du donneur de demonstration invalide");
+        }
     }
 
     @Transactional(readOnly = true)
-    public CertificatDonResponse getByDonId(Long donId, Long userId, String userRole) {
+    public CertificatDonResponse getByDonId(Long donId, String userId, String userRole) {
         Don don = donRepository.findById(donId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Don introuvable"));
@@ -122,10 +134,13 @@ public class CertificatService {
         }
     }
 
-    private boolean isAuthorized(Don don, Long userId, String userRole) {
-        boolean owner = userId != null
+    private boolean isAuthorized(Don don, String userId, String userRole) {
+        boolean owner = "DONOR".equalsIgnoreCase(userRole)
+                && userId != null
                 && don.getDonneur() != null
-                && userId.equals(don.getDonneur().getId());
+                && (userId.equals(String.valueOf(don.getDonneur().getId()))
+                        || (userId.equals(donorIdentity.getDemoDonorSubject())
+                                && donorIdentity.getDemoDonorId().equals(don.getDonneur().getId())));
         boolean staff = "STAFF_CENTRE".equalsIgnoreCase(userRole)
                 || "ADMIN".equalsIgnoreCase(userRole);
         return owner || staff;

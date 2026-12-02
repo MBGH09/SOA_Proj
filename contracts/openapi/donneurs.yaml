@@ -487,8 +487,7 @@ paths:
           in: header
           required: false
           schema:
-            type: integer
-            format: int64
+            type: string
         - name: X-User-Role
           in: header
           required: false
