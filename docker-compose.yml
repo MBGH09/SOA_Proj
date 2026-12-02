@@ -235,6 +235,31 @@ services:
       retries: 12
       start_period: 40s
 
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        USE_MOCKS: ${USE_MOCKS:-false}
+        API_BASE_URL: ${API_BASE_URL:-http://localhost:8080}
+        HOSPITAL_ID: ${HOSPITAL_ID:-HOP-SFX-01}
+        HOSPITAL_NAME: ${HOSPITAL_NAME:-CHU Habib Bourguiba Sfax}
+        CENTRE_ID: ${CENTRE_ID:-1}
+    container_name: frontend
+    restart: unless-stopped
+    depends_on:
+      gateway:
+        condition: service_healthy
+    ports:
+      - "${FRONTEND_PORT:-3000}:3000"
+    networks: [bloodnet]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:3000/ | grep -q html"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 10s
+
 volumes:
   donneurs-db-data:
   demandes-db-data:

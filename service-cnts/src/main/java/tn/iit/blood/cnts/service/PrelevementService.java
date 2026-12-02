@@ -45,20 +45,13 @@ public class PrelevementService {
                     "Volume invalide : attendu " + volumeAttenu + " ml, reçu " + req.getVolumeMl() + " ml");
         }
 
-        // R10 — groupeSanguin is a JAXB enum (tns:GroupeSanguin in XSD).
-        // .value() converts it to String. null-check guards against unmarshalling edge cases.
-        if (req.getGroupeSanguin() == null) {
-            throw new PrelevementInvalideException("Groupe sanguin inconnu ou invalide");
-        // R10 — Blood group must be a known value.
-        // groupeSanguin est maintenant xs:string dans le XSD (pas l'enum JAXB) pour
-        // que les valeurs inconnues atteignent ce service et remontent via
-        // PrelevementInvalideFault au lieu d'une generic SOAP client-fault.
+        // R10 — groupeSanguin is xs:string so unknown values reach this service
+        // and come back as PrelevementInvalideFault.
         String groupe = req.getGroupeSanguin();
         if (groupe == null || !GROUPES_VALIDES.contains(groupe)) {
             throw new PrelevementInvalideException(
                     "Groupe sanguin inconnu ou invalide : " + groupe);
         }
-        String groupe = req.getGroupeSanguin().value();
 
         // Date must not be in the future
         LocalDate datePrelev = req.getDatePrelevement().toGregorianCalendar().toZonedDateTime()
@@ -76,7 +69,6 @@ public class PrelevementService {
         p.setNumeroDonNational(numeroDonNational);
         p.setDonIdLocal(req.getDonIdLocal());
         p.setGroupeSanguin(groupe);
-        p.setGroupeSanguin(groupe);  // String direct — plus de .value()
         p.setVolumeMl(req.getVolumeMl());
         p.setCentreId(req.getCentreId());
         p.setDatePrelevement(datePrelev);
