@@ -1,6 +1,7 @@
 FROM maven:3.9-eclipse-temurin-21 AS build
 WORKDIR /workspace
 
+COPY contracts ./contracts
 COPY service-donneurs/pom.xml service-donneurs/pom.xml
 COPY service-donneurs/src service-donneurs/src
 
