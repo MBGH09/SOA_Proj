@@ -60,7 +60,7 @@ public class DonStockGrpcClient implements DonStockClient {
 
     @PostConstruct
     void initialiser() {
-        String target = props.getDonStockGrpcTarget();
+        String target = config.getDonStockGrpcTarget();
         
         // Conversion de static:// vers dns:/// pour compatibilité avec le resolver par défaut
         // de gRPC Java (pas de dépendance net.devh dans ce service)
@@ -71,10 +71,6 @@ public class DonStockGrpcClient implements DonStockClient {
         
         log.info("Connexion gRPC Don & Stock → {}", target);
         channel = ManagedChannelBuilder.forTarget(target)
-    void ouvrirCanal() {
-        String adresse = config.getDonStockGrpcTarget();
-        log.info("Ouverture du canal gRPC vers service-don-stock : {}", adresse);
-        channel = ManagedChannelBuilder.forTarget(adresse)
                 .usePlaintext()
                 .build();
         blockingStub = DonStockServiceGrpc.newBlockingStub(channel);
@@ -83,9 +79,9 @@ public class DonStockGrpcClient implements DonStockClient {
 
     /**
      * Permet aux tests d'injecter un canal in-process sans démarrer un vrai serveur gRPC.
-     * Appelé avant {@link #ouvrirCanal()} via le test, ce qui court-circuite la construction du canal.
+     * Appelé avant {@link #initialiser()} via le test, ce qui court-circuite la construction du canal.
      */
-    void injecterCanalPourTests(ManagedChannel canalTest) {
+    public void injecterCanalPourTests(ManagedChannel canalTest) {
         this.channel      = canalTest;
         this.blockingStub = DonStockServiceGrpc.newBlockingStub(canalTest);
         this.asyncStub    = DonStockServiceGrpc.newStub(canalTest);
@@ -127,7 +123,6 @@ public class DonStockGrpcClient implements DonStockClient {
             return blockingStub
                     .withDeadlineAfter(config.getGrpcDeadlineMs(), TimeUnit.MILLISECONDS)
                     .verifierEtReserver(requete);
-            return mapReponse(reponse);
         } catch (StatusRuntimeException ex) {
             io.grpc.Status.Code code = ex.getStatus().getCode();
             log.warn("gRPC VerifierEtReserver échoué : {} — {}", code, ex.getMessage());
@@ -136,7 +131,7 @@ public class DonStockGrpcClient implements DonStockClient {
             // Ces erreurs ne doivent PAS passer par le fallback DonStockIndisponibleException
             // car elles indiquent un problème client terminal (R10)
             if (code == io.grpc.Status.Code.NOT_FOUND) {
-                throw new IllegalArgumentException("Lieu inconnu : " + commande.lieuId(), ex);
+                throw new IllegalArgumentException("Lieu inconnu : " + requete.getLieuId(), ex);
             }
             if (code == io.grpc.Status.Code.INVALID_ARGUMENT) {
                 throw new IllegalArgumentException("Paramètres invalides : " + ex.getMessage(), ex);
@@ -195,7 +190,6 @@ public class DonStockGrpcClient implements DonStockClient {
     // LibererReservation — best-effort notification à Don & Stock
     // -------------------------------------------------------------------------
 
-    @Override
     public void libererReservation(UUID demandeId, String reference) {
         // Le proto donstock.v1 ne définit pas de RPC AnnulerReservation dédiée (gap).
         // En attendant l'ajout de cette RPC, on appelle ConsulterReservation en best-effort

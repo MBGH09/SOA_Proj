@@ -214,7 +214,7 @@ public class DemandeService {
     }
 
     private Specification<Demande> construireSpecification(StatutDemande filtreStatut, String filtreHopitalId) {
-        Specification<Demande> specification = Specification.where(null);
+        Specification<Demande> specification = (racine, query, builder) -> null;
         if (filtreStatut != null) {
             specification = specification.and(
                     (racine, query, builder) -> builder.equal(racine.get("statut"), filtreStatut));

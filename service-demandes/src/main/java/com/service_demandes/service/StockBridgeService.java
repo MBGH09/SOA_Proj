@@ -1,6 +1,7 @@
 package com.service_demandes.service;
 
 import com.service_demandes.client.DonStockGrpcClient;
+import com.service_demandes.exception.ServiceIndisponibleException;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;

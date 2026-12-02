@@ -60,7 +60,7 @@ public class CntsWebServiceClient {
 
         EnregistrerPrelevementRequest req = new EnregistrerPrelevementRequest();
         req.setDonIdLocal(donIdLocal);
-        req.setGroupeSanguin(GroupeSanguin.fromValue(groupeSanguin));
+        req.setGroupeSanguin(groupeSanguin);
         req.setVolumeMl(volumeMl);
         req.setCentreId(centreId);
         req.setDatePrelevement(toXmlDate(datePrelevement));
@@ -95,8 +95,8 @@ public class CntsWebServiceClient {
         DemanderApprovisionnementRequest req = new DemanderApprovisionnementRequest();
         req.setHopitalId(hopitalId);
         req.setRegion(region != null ? region : "");
-        req.setGroupeSanguin(GroupeSanguin.fromValue(groupeSanguin));
-        req.setComposant(Composant.fromValue(composant));
+        req.setGroupeSanguin(groupeSanguin);
+        req.setComposant(composant);
         req.setQuantite(quantite);
         req.setUrgence(Urgence.fromValue(urgence));
         req.setDemandeId(demandeId);

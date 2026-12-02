@@ -109,19 +109,6 @@ public class CompensationService {
         }
     }
 
-        // --- Appel 4 optionnel : vérifier la validité du certificat dans service-donneurs ---
-        verifierCertificatDonneurs(numero);
-
-        // --- Sauvegarder la compensation et mettre à jour le compteur sous verrou ---
-        // On acquiert un verrou pessimiste en écriture sur la demande AVANT d'insérer la
-        // compensation : deux requêtes concurrentes pour le même demandeId se sérialisent ici,
-        // ce qui garantit que countByDemandeId reflète toutes les insertions commitées.
-        Demande demandeLocked = demandes.findByIdVerrouillee(demandeId)
-                .orElseThrow(() -> new RessourceIntrouvableException("Demande introuvable : " + demandeId));
-
-        Compensation compensation = Compensation.builder()
-                .demande(demandeLocked)
-                .numeroCertificat(numero)
     private Compensation sauvegarderCompensation(Demande demande, String numeroCertificat) {
         Compensation compensation = Compensation.builder()
                 .demande(demande)
@@ -141,27 +128,6 @@ public class CompensationService {
                     "Le numéro de certificat " + numeroCertificat
                     + " a déjà été enregistré par un appel concurrent (R26)");
         }
-
-        // Recompter APRÈS l'insert et sous le même verrou : le count est fiable
-        long total = compensations.countByDemandeId(demandeId);
-        demandeLocked.setCompensationRecue((int) total);
-        demandes.save(demandeLocked);
-
-        log.info("Compensation enregistrée : demande={} certificat={} total={}/{}",
-                demandeId, numero, demandeLocked.getCompensationRecue(), demandeLocked.getCompensationDemandee());
-
-        return compensation;
-    }
-
-    // -------------------------------------------------------------------------
-    // GET /api/v1/demandes/{id}/compensations
-    // -------------------------------------------------------------------------
-
-    @Transactional(readOnly = true)
-    public List<Compensation> lister(UUID demandeId) {
-        demandes.findById(demandeId)
-                .orElseThrow(() -> new RessourceIntrouvableException("Demande introuvable : " + demandeId));
-        return compensations.findByDemandeId(demandeId);
     }
 
     private void rafraichirCompteurCompensationsReçues(Demande demande, UUID demandeId) {

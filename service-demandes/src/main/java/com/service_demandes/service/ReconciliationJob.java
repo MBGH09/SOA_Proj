@@ -16,6 +16,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -346,18 +347,12 @@ public class ReconciliationJob {
             if (auMoinsUneLocationSuffisante) {
                 log.info("Stock {} / {} suffisant dans au moins une location (sur {}):{} — fermeture des appels publics",
                         groupe, composant, niveauxCibles.size(), details);
-                appelDonService.fermerAutomatiquement(groupe, composant);
+                appelDonService.fermerTousLesAppelsOuvertsPour(groupe, composant);
             } else {
                 log.debug("Stock {} / {} insuffisant ou stale dans toutes les {} location(s):{} — appels maintenus ouverts",
                         groupe, composant, niveauxCibles.size(), details);
             }
         } catch (Exception e) {
-            // Si le stock bridge est indisponible, on ne ferme pas les appels par prudence
-            log.warn("Impossible de vérifier le niveau de stock pour {} / {} : {} — appels maintenus ouverts",
-                    groupe, composant, e.getMessage());
-        }
-    }
-}
             // Si le stock bridge est indisponible, on ne ferme pas les appels par prudence
             log.warn("Impossible de vérifier le niveau de stock pour {} / {} : {} — appels maintenus ouverts",
                     groupe, composant, e.getMessage());

@@ -243,14 +243,13 @@ message NiveauStockMessage {
   int32         reserve       = 6;
   int32         en_transit    = 7;
   Niveau        niveau        = 8;
-  int32         seuil_alerte   = 9;
+
+  // Alert threshold used to derive niveau.
+  int32         seuil_alerte  = 9;
 
   // Available pouches for this (lieu, groupe, composant) — the "quantite" of
   // the study's NiveauStock table (currently the entity's disponible column).
-  int32         quantite      = 9;
-
-  // Alert threshold used to derive niveau.
-  int32         seuil_alerte  = 10;
+  int32         quantite      = 10;
 
   // ISO-8601 instant at which this level was computed.
   string        timestamp     = 11;
