@@ -35,13 +35,21 @@ public class JwtTokenService {
 
     /** Signe un jeton pour un utilisateur de demonstration. */
     public String issueToken(DemoUser user) {
+        return issueToken(user.username(), user.role());
+    }
+
+    /**
+     * Signe un jeton pour un sujet explicite. Un donneur connecte par CIN a
+     * pour sujet son identifiant numerique, ce que Donneurs resout directement.
+     */
+    public String issueToken(String subject, String role) {
         Instant issuedAt = Instant.now();
 
         JwtClaimsSet claims = JwtClaimsSet.builder()
-                .subject(user.username())
+                .subject(subject)
                 .issuedAt(issuedAt)
                 .expiresAt(issuedAt.plus(TOKEN_TTL))
-                .claim(ROLE_CLAIM, user.role())
+                .claim(ROLE_CLAIM, role)
                 .build();
 
         JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();

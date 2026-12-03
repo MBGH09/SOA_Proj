@@ -44,9 +44,14 @@ public class LoginController {
 
     private final JwtTokenService tokens;
 
-    public LoginController(DemoUserService demoUsers, JwtTokenService tokens) {
+    private final DonneursDirectoryClient directory;
+
+    public LoginController(DemoUserService demoUsers,
+                           JwtTokenService tokens,
+                           DonneursDirectoryClient directory) {
         this.demoUsers = demoUsers;
         this.tokens = tokens;
+        this.directory = directory;
     }
 
     @PostMapping("/login")
@@ -64,17 +69,41 @@ public class LoginController {
         String username = request.username().trim();
         Optional<DemoUser> user = demoUsers.findByUsername(username);
 
-        if (user.isEmpty() || !passwordMatches(request.password(), user.get().password())) {
-            log.warn("Echec de connexion pour {} (requestId={})", username, requestId);
-            return Mono.error(new ResponseStatusException(
-                    HttpStatus.UNAUTHORIZED, MESSAGE_BAD_CREDENTIALS));
+        if (user.isPresent()) {
+            if (!passwordMatches(request.password(), user.get().password())) {
+                return badCredentials(username, requestId);
+            }
+            String token = tokens.issueToken(user.get());
+            log.info("Connexion reussie pour {} (role={}, requestId={})",
+                    user.get().username(), user.get().role(), requestId);
+            return Mono.just(new LoginResponse(token));
         }
 
-        String token = tokens.issueToken(user.get());
-        log.info("Connexion reussie pour {} (role={}, requestId={})",
-                user.get().username(), user.get().role(), requestId);
+        // A registered donor signs in with its 8-digit CIN and the configured
+        // donor password. The token subject is the donor id, which Donneurs
+        // already resolves for every donor-scoped call.
+        Optional<DemoUser> donor = demoUsers.donor();
+        if (donor.isPresent()
+                && username.matches("\\d{8}")
+                && passwordMatches(request.password(), donor.get().password())) {
+            return directory.findDonorIdByCin(username)
+                    .map(donorId -> {
+                        String token = tokens.issueToken(
+                                String.valueOf(donorId), UserRoles.DONOR);
+                        log.info("Connexion donneur par CIN {} -> {} (requestId={})",
+                                username, donorId, requestId);
+                        return new LoginResponse(token);
+                    })
+                    .switchIfEmpty(Mono.defer(() -> badCredentials(username, requestId)));
+        }
 
-        return Mono.just(new LoginResponse(token));
+        return badCredentials(username, requestId);
+    }
+
+    private static Mono<LoginResponse> badCredentials(String username, String requestId) {
+        log.warn("Echec de connexion pour {} (requestId={})", username, requestId);
+        return Mono.error(new ResponseStatusException(
+                HttpStatus.UNAUTHORIZED, MESSAGE_BAD_CREDENTIALS));
     }
 
     /**

@@ -29,6 +29,24 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _password = TextEditingController();
   final _errors = <String, String>{};
   String? _formError;
+  bool _prefilledFromRoute = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_prefilledFromRoute) return;
+    _prefilledFromRoute = true;
+    String? prefill;
+    try {
+      prefill = GoRouterState.of(context).uri.queryParameters['username'];
+    } catch (_) {
+      // No GoRouter above this widget (for example in a widget test).
+      prefill = null;
+    }
+    if (prefill != null && prefill.isNotEmpty) {
+      _username.text = prefill;
+    }
+  }
 
   @override
   void dispose() {
@@ -127,9 +145,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         ? 'Demo sign-in. Use donor, staff, hopital or admin; the '
                               'username decides the area and no server is '
                               'contacted.'
-                        : 'Sign in to the live Gateway. Hospital requests and '
-                              'donor registration use the backend; the other '
-                              'screens stay on demo data.',
+                        : 'Sign in to the live Gateway. Use a demo account, '
+                              'or a registered donor\'s 8-digit CIN with the '
+                              'donor demo password.',
                     textAlign: TextAlign.center,
                     style: text.bodyMedium?.copyWith(
                       color: AppColors.onSurfaceVariant,
@@ -188,8 +206,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               'non-empty password is accepted; the area comes '
                               'from the username.'
                         : 'The four demo accounts (donor, staff, hopital, admin) '
-                              'are configured in the Gateway environment. Use '
-                              'hopital for the request screens. The token lasts '
+                              'are configured in the Gateway environment. A '
+                              'registered donor signs in with its 8-digit CIN '
+                              'and the donor demo password. The token lasts '
                               'one hour.',
                     textAlign: TextAlign.center,
                     style: text.bodySmall?.copyWith(

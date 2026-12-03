@@ -7,6 +7,8 @@ import '../../../../app/theme/tokens/spacing_tokens.dart';
 import '../../../../app/theme/tokens/typography_tokens.dart';
 import '../../../../core/errors/api_error.dart';
 import '../../../../core/format/formatters.dart';
+import '../../../../core/auth/auth_providers.dart';
+import '../../../../core/config/app_config.dart';
 import '../../../../core/providers/core_providers.dart';
 import '../../../../core/validation/donor_validators.dart';
 import '../../../../data/models/blood_group.dart';
@@ -114,15 +116,30 @@ class _RegisterDonorScreenState extends ConsumerState<RegisterDonorScreen> {
             ),
           );
       if (!mounted) return;
-      // The eligibility screen may have been visited before registering and
-      // cached the "no donor" fixture; read it again with the new donor.
-      ref.invalidate(eligibilityProvider);
-      showAppSnack(
-        context,
-        'Account created. Next, check that you can donate.',
-        tone: AppSnackTone.success,
-      );
-      context.go('/donor/eligibility');
+      final cin = _cin.text.replaceAll(RegExp(r'\s'), '');
+      if (AppConfig.useMocks) {
+        // The mock session owns the new donor, so the eligibility screen can
+        // read it directly.
+        ref.invalidate(eligibilityProvider);
+        showAppSnack(
+          context,
+          'Account created. Next, check that you can donate.',
+          tone: AppSnackTone.success,
+        );
+        context.go('/donor/eligibility');
+      } else {
+        // Live registration creates a real donor but no credentials. The
+        // donor signs in with the CIN (Gateway demo auth); the token subject
+        // becomes the new donor id, so eligibility, booking and certificates
+        // all address the right donor.
+        showAppSnack(
+          context,
+          'Account created. Sign in with your CIN $cin to continue.',
+          tone: AppSnackTone.success,
+        );
+        ref.read(authProvider.notifier).signOut();
+        context.go('/login?username=$cin');
+      }
     } on ApiError catch (error) {
       if (!mounted) return;
       setState(() {

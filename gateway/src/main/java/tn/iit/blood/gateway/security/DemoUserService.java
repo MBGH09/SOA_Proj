@@ -85,4 +85,11 @@ public class DemoUserService {
                 .filter(user -> user.username().equals(username))
                 .findFirst();
     }
+
+    /** L'utilisateur de demonstration qui porte le role DONOR, s'il existe. */
+    public Optional<DemoUser> donor() {
+        return users.stream()
+                .filter(user -> UserRoles.DONOR.equals(user.role()))
+                .findFirst();
+    }
 }

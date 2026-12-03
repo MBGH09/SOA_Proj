@@ -46,12 +46,14 @@ Verified against the controllers (`service-donneurs`, `service-demandes`,
 | `GET /api/v1/appels` (`statut`), `GET /api/v1/appels/{id}` | public | `/donor/appeals`, `/hospital/appeals` |
 | `POST /api/v1/appels` | `HOPITAL`, `ADMIN` | open an appeal |
 | `PATCH /api/v1/appels/{id}` | `HOPITAL`, `ADMIN` | close an appeal |
-| `GET /api/v1/stock/niveaux` (`lieuId`, `groupeSanguin`) | `HOPITAL`, `STAFF_CENTRE`, `ADMIN` | `/hospital/stock`, `/admin/stock`, `/admin/thresholds` |
+| `GET /api/v1/stock/niveaux` (`lieuId`, `groupeSanguin`) | any signed-in role | `/donor/stock`, `/hospital/stock`, `/admin/stock`, `/admin/thresholds` |
 | `PUT /api/v1/stock/lieux/{lieuId}/seuils` | `ADMIN` | `/admin/thresholds` save |
 
 The stock SSE stream (`GET /api/v1/stock/niveaux/flux`) is routed and
 implemented, but the screen polls `GET /stock/niveaux`: a browser `EventSource`
-cannot send the bearer token.
+cannot send the bearer token, and putting the token in the URL would leak it
+into logs. The polling read is the safe default; the stream is there for a
+future authenticated client.
 
 Two id mappings matter for the demo:
 
@@ -72,8 +74,8 @@ That full list is the default of `LIVE_FEATURES`; a feature removed from it
 falls back to the local fixtures (useful to isolate a service). Two role limits
 to remember:
 
-- stock is readable and writable by role: `ADMIN` writes thresholds; `HOPITAL`
-  and `STAFF_CENTRE` only read; the donor “Stock” item answers 403 in live mode.
+- stock is readable by every signed-in role (donors included, read-only);
+  only `ADMIN` writes thresholds.
 - appeals are readable by everyone, but opening and closing them needs
   `HOPITAL` or `ADMIN`.
 
@@ -193,14 +195,16 @@ demo). The role switcher is replaced by **Sign out**.
 | `staff` | `change-me` | `/centre/today` | visits board, reception, interview, collection, rest, CIN lookup, slots |
 | `hopital` | `change-me` | `/hospital/requests` | requests, compensation list, appeals, stock |
 | `admin` | `change-me` | `/admin/thresholds` | stock levels and **threshold save** |
+| 8-digit CIN | `change-me` | `/donor/appeals` | a registered donor (demo auth): eligibility, booking, certificates, stock read |
 
 ## 5. Demo scenarios D1–D7
 
 ### D1 — Donor registers, books, the four steps, certificate, stock rises
 
 1. Sign in as `donor`, open **Register** (`/donor/register`): unique 8-digit
-   CIN, date of birth between 18 and 70, at least 50 kg. Success goes to
-   eligibility, computed by the service (`GET /donneurs/{id}/eligibilite`).
+   CIN, date of birth between 18 and 70, at least 50 kg. Live registration
+   signs you out and returns to `/login` with the CIN filled in; sign in again
+   with that CIN and the donor demo password to act as the new donor.
 2. **Book** (`/donor/book`): pick a centre and a slot in the next seven days.
    The booking sends `canal = EN_LIGNE` and appears under `/donor/appointments`.
 3. Sign in as `staff`; open **Today** (`/centre/today`). The booked donor is in
@@ -277,8 +281,7 @@ Run `scripts/demo-resilience.ps1` (Windows) or `scripts/demo-resilience.sh`:
 | Browser CORS error | app not on port 3000, or `CORS_ALLOWED_ORIGINS` changed |
 | 401 on every call after login | `JWT_SECRET` empty/too short, Gateway restarted, or token expired (1 h) |
 | 403 on `POST /demandes` | signed in as `donor`/`staff`, not `hopital`/`admin` |
-| 403 on `/stock/niveaux` | signed in as `donor`; stock is hospital/staff/admin only |
-| 403 on `PUT /stock/lieux/{id}/seuils` | signed in as `hopital`/`staff`; only `admin` writes thresholds |
+| 403 on `PUT /stock/lieux/{id}/seuils` | signed in as `donor`/`staff`/`hopital`; only `admin` writes thresholds |
 | 404 `STOCK_SITE_NOT_FOUND` | the place published no level; a real answer, shown as-is |
 | 503 on `/stock/niveaux` | `service-don-stock` down or its gRPC stream has no snapshot yet |
 | Gateway container restarts | `.env` missing `POSTGRES_USER`/`POSTGRES_PASSWORD`/`JWT_SECRET` |
