@@ -2,6 +2,7 @@ import 'package:blood_network/core/errors/api_error.dart';
 import 'package:blood_network/data/models/blood_component.dart';
 import 'package:blood_network/data/models/blood_group.dart';
 import 'package:blood_network/data/models/blood_request.dart';
+import 'package:blood_network/data/models/stock_level.dart';
 import 'package:blood_network/data/remote/live_request_repository.dart';
 import 'package:blood_network/data/remote/live_stock_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -71,30 +72,83 @@ void main() {
     expect(api.createdBody, isNull);
   });
 
-  test(
-    'live stock reads supported levels and threshold writes are a 501',
-    () async {
-      final api = FakeDemandesApi()
-        ..stockRows = [
-          {
-            'lieuId': 'HOP-1',
-            'groupeSanguin': 'O_NEG',
-            'composant': 'CGR',
-            'quantite': 2,
-            'seuilAlerte': 5,
-            'niveau': 'BAS',
-            'timestamp': '2026-11-27T09:00:00Z',
-          },
-        ];
-      final repository = LiveStockRepository(api);
-      final snapshot = await repository.snapshot('HOP-1');
+  test('live request detail maps the recorded compensations', () async {
+    final api = FakeDemandesApi()
+      ..requestRows = [apiRequest]
+      ..compensationRows = [
+        {
+          'id': 'comp-1',
+          'demandeId': 'req-1',
+          'numeroCertificat': 'CERT-1',
+          'dateEnregistrement': '2026-11-27T10:00:00Z',
+          'compensationRecue': 1,
+        },
+      ];
+    final repository = LiveRequestRepository(api);
+    final request = await repository.byId('req-1');
 
-      expect(snapshot.levels.single.isLow, isTrue);
-      expect(snapshot.levels.single.quantity, 2);
-      await expectLater(
-        repository.saveThresholds('HOP-1', const []),
-        throwsA(isA<ApiError>().having((error) => error.status, 'status', 501)),
-      );
-    },
-  );
+    expect(request.certificates, hasLength(1));
+    expect(request.certificates.single.number, 'CERT-1');
+    expect(request.certificates.single.valid, isTrue);
+  });
+
+  test('adding a certificate returns the refreshed request', () async {
+    final api = FakeDemandesApi()
+      ..requestRows = [apiRequest]
+      ..compensationRows = [
+        {
+          'id': 'comp-1',
+          'demandeId': 'req-1',
+          'numeroCertificat': 'CERT-9',
+          'dateEnregistrement': '2026-11-27T10:00:00Z',
+          'compensationRecue': 1,
+        },
+      ];
+    final repository = LiveRequestRepository(api);
+    final request = await repository.addCompensation('req-1', 'CERT-9');
+
+    expect(request.certificates.single.number, 'CERT-9');
+  });
+
+  test('live stock reads levels and writes alert thresholds', () async {
+    final api = FakeDemandesApi()
+      ..stockRows = [
+        {
+          'lieuId': 'HOP-1',
+          'lieuNom': 'CHU Habib Bourguiba Sfax',
+          'groupeSanguin': 'O_NEG',
+          'composant': 'CGR',
+          'quantite': 2,
+          'reserve': 1,
+          'enTransit': 0,
+          'enQualification': 3,
+          'seuilAlerte': 5,
+          'niveau': 'BAS',
+          'timestamp': '2026-11-27T09:00:00Z',
+        },
+      ];
+    final repository = LiveStockRepository(api);
+    final snapshot = await repository.snapshot('HOP-1');
+
+    expect(snapshot.site.name, 'CHU Habib Bourguiba Sfax');
+    expect(snapshot.levels.single.isLow, isTrue);
+    expect(snapshot.levels.single.quantity, 2);
+    expect(snapshot.stats.reserved, 1);
+    expect(snapshot.stats.inQualification, 3);
+
+    await repository.saveThresholds('HOP-1', [
+      const ThresholdRule(
+        bloodGroup: BloodGroup.oNeg,
+        component: BloodComponent.redCells,
+        threshold: 6,
+        current: 2,
+      ),
+    ]);
+    expect(api.updatedThresholds, hasLength(1));
+    expect(api.updatedThresholds!.single, {
+      'groupeSanguin': 'O_NEG',
+      'composant': 'CGR',
+      'seuilAlerte': 6,
+    });
+  });
 }

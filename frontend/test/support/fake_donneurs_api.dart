@@ -23,6 +23,21 @@ class FakeDonneursApi implements DonneursApi {
     String? centreId,
   })?
   onAppointments;
+  List<Map<String, dynamic>> Function({
+    String? groupe,
+    String? ville,
+    String? cin,
+    int? page,
+    int? size,
+  })?
+  onDonors;
+  List<Map<String, dynamic>> donsResponse = const [];
+  Map<String, dynamic> Function(String id, Map<String, dynamic> body)?
+  onRecordReception;
+  String? absentId;
+  String? cancelledId;
+  Map<String, dynamic> Function(String id)? onCertificate;
+  List<Map<String, dynamic>> deferralsResponse = const [];
   Map<String, dynamic> Function(String numero)? onVerify;
   List<int> pdfBytes = const [];
   Map<String, dynamic> Function(Map<String, dynamic>)? onCreateDon;
@@ -40,8 +55,27 @@ class FakeDonneursApi implements DonneursApi {
       onRegister!(body);
 
   @override
+  Future<List<Map<String, dynamic>>> donors({
+    String? groupe,
+    String? ville,
+    String? cin,
+    int? page,
+    int? size,
+  }) async =>
+      onDonors?.call(
+        groupe: groupe,
+        ville: ville,
+        cin: cin,
+        page: page,
+        size: size,
+      ) ??
+      const [];
+
+  Map<String, dynamic>? donorResponse;
+
+  @override
   Future<Map<String, dynamic>> donor(String donorId) async =>
-      throw UnimplementedError();
+      donorResponse ?? (throw UnimplementedError());
 
   @override
   Future<Map<String, dynamic>> eligibility(String donorId) async =>
@@ -98,7 +132,41 @@ class FakeDonneursApi implements DonneursApi {
       onCreateDon!(body);
 
   @override
+  Future<List<Map<String, dynamic>>> dons({
+    String? donneurId,
+    String? centreId,
+    String? date,
+    String? etape,
+  }) async => donsResponse;
+
+  @override
   Future<Map<String, dynamic>> don(String id) async => onDon!(id);
+
+  @override
+  Future<Map<String, dynamic>> recordReception(
+    String id,
+    Map<String, dynamic> body,
+  ) async => onRecordReception!(id, body);
+
+  @override
+  Future<Map<String, dynamic>> cancelAppointment(String id) async {
+    cancelledId = id;
+    return const {'id': 1, 'statut': 'ANNULE'};
+  }
+
+  @override
+  Future<Map<String, dynamic>> markAbsence(String id) async {
+    absentId = id;
+    return const {'id': 1, 'statut': 'ABSENT'};
+  }
+
+  @override
+  Future<Map<String, dynamic>> certificate(String donationId) async =>
+      onCertificate!(donationId);
+
+  @override
+  Future<List<Map<String, dynamic>>> deferrals(String donorId) async =>
+      deferralsResponse;
 
   @override
   Future<Map<String, dynamic>> recordInterview(

@@ -91,9 +91,8 @@ void main() {
         decision: VisitDecision.fit,
       );
       expect(interview.toJson(), {
-        'tensionSystolique': 128,
-        'tensionDiastolique': 82,
-        'hemoglobineGdl': 13.4,
+        'tension': '128/82',
+        'hemoglobine': 13.4,
         'decision': 'APTE',
       });
     });
@@ -102,7 +101,7 @@ void main() {
   group('VisitCollection', () {
     test('serialises an exactly-450 ml pouch (R8)', () {
       const collection = VisitCollection(volumeMl: 450, durationMinutes: 10);
-      expect(collection.toJson(), {'volumeMl': 450, 'dureeMinutes': 10});
+      expect(collection.toJson(), {'volume': 450, 'dureeMinutes': 10});
     });
   });
 }

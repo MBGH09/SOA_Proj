@@ -46,6 +46,7 @@ void main() {
       expect(body['canal'], 'EN_LIGNE');
       expect(body['creneauId'], 11);
       expect(body['donneurId'], 7);
+      expect(body['centreId'], 1);
       return {
         'id': 99,
         'donneurId': 7,
@@ -105,5 +106,45 @@ void main() {
     expect(past.single.startsAt, isNull);
     expect(summary.totalDonations, 1);
     expect(summary.lastDonation, isNull);
+  });
+
+  test('the contract start and centre name are used when present', () async {
+    final api = FakeDonneursApi();
+    api.onAppointments = ({statut, date, centreId}) => [
+      {
+        'id': 42,
+        'donneurId': 7,
+        'centreId': 1,
+        'creneauId': 777,
+        'canal': 'EN_LIGNE',
+        'statut': 'PLANIFIE',
+        'centreNom': 'CRTS Sfax',
+        'debut': '2026-11-28T09:00:00',
+        'fin': '2026-11-28T09:30:00',
+      },
+    ];
+    final repository = LiveAppointmentRepository(
+      api,
+      DonorSession()..donorId = '7',
+      clock: FrozenClock(now),
+    );
+
+    final upcoming = await repository.upcoming();
+
+    expect(upcoming.single.startsAt, DateTime(2026, 11, 28, 9, 0));
+    expect(upcoming.single.centreName, 'CRTS Sfax');
+  });
+
+  test('cancel calls the annuler operation, not a status patch', () async {
+    final api = FakeDonneursApi();
+    final repository = LiveAppointmentRepository(
+      api,
+      DonorSession()..donorId = '7',
+      clock: FrozenClock(now),
+    );
+
+    await repository.cancel('42');
+
+    expect(api.cancelledId, '42');
   });
 }
