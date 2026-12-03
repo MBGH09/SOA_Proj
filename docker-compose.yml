@@ -155,6 +155,7 @@ services:
       RETRY_JOBS_INTERVAL_SEC: ${RETRY_JOBS_INTERVAL_SEC:-60}
       GRPC_DEADLINE_MS: ${GRPC_DEADLINE_MS:-2000}
       DON_STOCK_GRPC_TARGET: ${DON_STOCK_GRPC_TARGET:-service-don-stock:9090}
+      CENTRES_STOCK_MAPPING: ${CENTRES_STOCK_MAPPING:-1:lieu-cnts-tunis,2:lieu-crts-sfax,3:lieu-chu-hbs,4:lieu-chu-hk,5:lieu-mobile-crts-sfax}
     networks: [bloodnet]
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:$$SERVER_PORT/actuator/health | grep -q UP"]
@@ -243,7 +244,7 @@ services:
         USE_MOCKS: ${USE_MOCKS:-false}
         API_BASE_URL: ${API_BASE_URL:-http://localhost:8080}
         LIVE_FEATURES: ${LIVE_FEATURES:-donors,appointments,visits,deferrals,certificates,requests,appeals,stock}
-        HOSPITAL_ID: ${HOSPITAL_ID:-HOP-SFX-01}
+        HOSPITAL_ID: ${HOSPITAL_ID:-lieu-chu-hbs}
         HOSPITAL_NAME: ${HOSPITAL_NAME:-CHU Habib Bourguiba Sfax}
         CENTRE_ID: ${CENTRE_ID:-1}
     container_name: frontend

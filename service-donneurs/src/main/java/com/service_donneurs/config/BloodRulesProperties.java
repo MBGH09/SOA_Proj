@@ -16,6 +16,21 @@ public class BloodRulesProperties {
     private int grpcDeadlineMs = 2000;
     private String donStockGrpcTarget = "service-don-stock:9090";
 
+    /**
+     * Mapping from a Donneurs centre id to the Don & Stock place id, as
+     * {@code 1:lieu-cnts-tunis,2:lieu-crts-sfax,...}. Empty by default, so a
+     * deployment whose ids already match keeps sending the centre id.
+     */
+    private String centresStock = "";
+
+    public String getCentresStock() {
+        return centresStock;
+    }
+
+    public void setCentresStock(String centresStock) {
+        this.centresStock = centresStock;
+    }
+
     public int getAgeMin() {
         return ageMin;
     }

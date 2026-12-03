@@ -102,6 +102,21 @@ class DonStockGrpcClientTest {
     }
 
     @Test
+    void collectionUsesTheConfiguredStockPlace() {
+        BloodRulesProperties properties = new BloodRulesProperties();
+        properties.setDonStockGrpcTarget("static://localhost:" + server.getPort());
+        properties.setGrpcDeadlineMs(1000);
+        properties.setCentresStock("3:lieu-chu-hbs");
+        DonStockGrpcClient mapped = new DonStockGrpcClient(properties);
+        try {
+            mapped.enregistrerPrelevement(donation(), LocalDate.of(2026, 11, 30), 450);
+            assertEquals("lieu-chu-hbs", collectionRequest.get().getCentreId());
+        } finally {
+            mapped.closeChannel();
+        }
+    }
+
+    @Test
     void certificateRequestMapsNationalNumberAndDonationDate() {
         Don donation = donation();
         donation.setNumeroDonNational("DON-42");

@@ -1,6 +1,8 @@
 package com.service_donneurs.client;
 
 import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
@@ -37,9 +39,11 @@ public class DonStockGrpcClient {
     private final ManagedChannel channel;
     private final DonStockServiceGrpc.DonStockServiceBlockingStub blockingStub;
     private final int deadlineMs;
+    private final Map<Long, String> stockCentres;
 
     public DonStockGrpcClient(BloodRulesProperties properties) {
         this.deadlineMs = properties.getGrpcDeadlineMs();
+        this.stockCentres = parseCentres(properties.getCentresStock());
         if (deadlineMs <= 0) {
             throw new IllegalArgumentException("blood.grpc-deadline-ms must be positive");
         }
@@ -67,7 +71,7 @@ public class DonStockGrpcClient {
         EnregistrerPrelevementRequest request = EnregistrerPrelevementRequest.newBuilder()
                 .setDonId(requiredId(donation.getId(), "don.id"))
                 .setDonneurId(requiredId(donor.getId(), "don.donneur.id"))
-                .setCentreId(requiredId(centre.getId(), "don.centre.id"))
+                .setCentreId(stockCentreId(centre))
                 .setGroupeSanguin(toProtoGroup(donor.getGroupeSanguin()))
                 .setVolumeMl(volumeMl)
                 .setDatePrelevement(requiredDate(datePrelevement))
@@ -91,7 +95,7 @@ public class DonStockGrpcClient {
                 .setDonId(requiredId(donation.getId(), "don.id"))
                 .setNumeroDonNational(requiredText(donation.getNumeroDonNational(), "don.numeroDonNational"))
                 .setDonneurRef(requiredId(donor.getId(), "don.donneur.id"))
-                .setCentreId(requiredId(centre.getId(), "don.centre.id"))
+                .setCentreId(stockCentreId(centre))
                 .setDateDon(requiredDate(dateDon))
                 .build();
 
@@ -105,6 +109,34 @@ public class DonStockGrpcClient {
     @PreDestroy
     public void closeChannel() {
         channel.shutdown();
+    }
+
+    /** The place whose stock receives the collection (Don & Stock ids). */
+    private String stockCentreId(Centre centre) {
+        Long id = centre.getId();
+        if (id == null) {
+            throw new IllegalArgumentException("don.centre.id must not be null");
+        }
+        return stockCentres.getOrDefault(id, id.toString());
+    }
+
+    private static Map<Long, String> parseCentres(String spec) {
+        Map<Long, String> mapping = new HashMap<>();
+        if (spec == null || spec.isBlank()) {
+            return mapping;
+        }
+        for (String pair : spec.split(",")) {
+            String[] parts = pair.split(":", 2);
+            if (parts.length != 2 || parts[0].isBlank() || parts[1].isBlank()) {
+                continue;
+            }
+            try {
+                mapping.put(Long.valueOf(parts[0].trim()), parts[1].trim());
+            } catch (NumberFormatException ignored) {
+                // Ignore malformed entries rather than failing every donation.
+            }
+        }
+        return mapping;
     }
 
     private Optional<EnregistrerPrelevementResponse> prelevementFallback(
