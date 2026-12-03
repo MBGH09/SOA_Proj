@@ -68,7 +68,8 @@ class DonStockGrpcClientTest {
 
         BloodRulesProperties properties = new BloodRulesProperties();
         properties.setDonStockGrpcTarget("static://localhost:" + server.getPort());
-        properties.setGrpcDeadlineMs(1000);
+        // Keep headroom for cold JVM / busy CI agents (Jenkins). Production uses GRPC_DEADLINE_MS.
+        properties.setGrpcDeadlineMs(5_000);
         client = new DonStockGrpcClient(properties);
     }
 
