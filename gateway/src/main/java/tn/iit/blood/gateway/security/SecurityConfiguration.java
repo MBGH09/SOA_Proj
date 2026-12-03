@@ -221,7 +221,7 @@ public class SecurityConfiguration {
                         .pathMatchers(HttpMethod.PUT, "/api/v1/stock/lieux/*/seuils")
                         .hasAnyRole(UserRoles.ADMIN)
                         .pathMatchers(HttpMethod.GET, "/api/v1/stock/**")
-                        .hasAnyRole(UserRoles.HOPITAL, UserRoles.STAFF_CENTRE, UserRoles.ADMIN)
+                        .hasAnyRole(UserRoles.HOPITAL, UserRoles.STAFF_CENTRE, UserRoles.ADMIN, UserRoles.DONOR)
 
                         // Toute autre route exige au moins un jeton valide.
                         .anyExchange().authenticated())

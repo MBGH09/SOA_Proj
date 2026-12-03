@@ -149,7 +149,7 @@ class GatewayAuthorizationIntegrationTest {
                 new Rule(HttpMethod.POST, "/api/v1/demandes/9/compensations", Set.of(HOPITAL, ADMIN)),
                 new Rule(HttpMethod.POST, "/api/v1/appels", Set.of(HOPITAL, ADMIN)),
                 new Rule(HttpMethod.PATCH, "/api/v1/appels/3", Set.of(HOPITAL, ADMIN)),
-                new Rule(HttpMethod.GET, "/api/v1/stock/niveaux", Set.of(HOPITAL, STAFF, ADMIN)));
+                new Rule(HttpMethod.GET, "/api/v1/stock/niveaux", Set.of(DONOR, HOPITAL, STAFF, ADMIN)));
 
         return rules.stream().flatMap(rule -> Stream.of(DONOR, STAFF, HOPITAL, ADMIN)
                 .map(role -> Arguments.of(
@@ -246,8 +246,8 @@ class GatewayAuthorizationIntegrationTest {
 
     @Test
     void forbiddenResponseKeepsCorsAndRequestIdHeaders() throws Exception {
-        EntityExchangeResult<String> result = client.get()
-                .uri("/api/v1/stock/niveaux")
+        EntityExchangeResult<String> result = client.put()
+                .uri("/api/v1/stock/lieux/lieu-chu-hbs/seuils")
                 .header("Authorization", "Bearer " + login("donor"))
                 .header("Origin", ALLOWED_ORIGIN)
                 .header("X-Request-Id", "s208-forbidden-cors")
@@ -258,7 +258,7 @@ class GatewayAuthorizationIntegrationTest {
                 .expectBody(String.class)
                 .returnResult();
 
-        JsonNode json = assertJsonError(result, 403, "/api/v1/stock/niveaux");
+        JsonNode json = assertJsonError(result, 403, "/api/v1/stock/lieux/lieu-chu-hbs/seuils");
         assertThat(json.get("requestId").asText()).isEqualTo("s208-forbidden-cors");
     }
 
