@@ -20,8 +20,10 @@ public class CentreController {
     }
 
     @GetMapping
-    public List<CentreResponse> getAll() {
-        return centreService.getAll();
+    public List<CentreResponse> getAll(
+            @RequestParam(name = "type", required = false) String type,
+            @RequestParam(name = "ville", required = false) String ville) {
+        return centreService.getAll(type, ville);
     }
 
     @GetMapping("/{id}")

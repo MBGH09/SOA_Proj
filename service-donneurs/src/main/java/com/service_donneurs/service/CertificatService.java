@@ -14,6 +14,7 @@ import com.service_donneurs.model.CertificatStatut;
 import com.service_donneurs.model.Don;
 import com.service_donneurs.model.EtapeDonType;
 import com.service_donneurs.repository.DonRepository;
+import com.service_donneurs.repository.EtapeDonRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,14 +24,17 @@ import org.springframework.web.server.ResponseStatusException;
 public class CertificatService {
 
     private final DonRepository donRepository;
+    private final EtapeDonRepository etapeDonRepository;
     private final BloodRulesProperties rules;
     private final DonorIdentityProperties donorIdentity;
 
     public CertificatService(
             DonRepository donRepository,
+            EtapeDonRepository etapeDonRepository,
             BloodRulesProperties rules,
             DonorIdentityProperties donorIdentity) {
         this.donRepository = donRepository;
+        this.etapeDonRepository = etapeDonRepository;
         this.rules = rules;
         this.donorIdentity = donorIdentity;
         if (donorIdentity.getDemoDonorSubject() == null
@@ -64,15 +68,27 @@ public class CertificatService {
             case A_EMETTRE -> "EN_PREPARATION";
         };
         return new CertificatDonResponse(
+                don.getId(),
                 statut,
                 don.getNumeroCertificat(),
                 don.getNumeroDonNational(),
+                datePrelevement(don.getId()),
                 don.getDateCertificat(),
                 don.getDonneur().getPrenom() + " " + don.getDonneur().getNom(),
                 maskCin(don.getDonneur().getCin()),
                 don.getCentre().getNom(),
                 rules.getVolumePrelevementMl(),
                 "CNTS");
+    }
+
+    private java.time.LocalDate datePrelevement(Long donId) {
+        return etapeDonRepository
+                .findFirstByDon_IdAndEtapeOrderByDateHeureDesc(
+                        donId, EtapeDonType.PRELEVEMENT)
+                .map(etape -> etape.getDateHeure() == null
+                        ? null
+                        : etape.getDateHeure().toLocalDate())
+                .orElse(null);
     }
 
     @Transactional(readOnly = true)

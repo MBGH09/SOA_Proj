@@ -20,7 +20,15 @@ public class CentreService {
     }
 
     public List<CentreResponse> getAll() {
+        return getAll(null, null);
+    }
+
+    public List<CentreResponse> getAll(String type, String ville) {
         return centreRepository.findAll().stream()
+                .filter(centre -> type == null || type.isBlank()
+                        || type.trim().equalsIgnoreCase(centre.getType()))
+                .filter(centre -> ville == null || ville.isBlank()
+                        || ville.trim().equalsIgnoreCase(centre.getVille()))
                 .map(this::toResponse)
                 .toList();
     }

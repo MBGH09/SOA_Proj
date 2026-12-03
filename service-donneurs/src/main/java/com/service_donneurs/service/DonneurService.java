@@ -1,5 +1,6 @@
 package com.service_donneurs.service;
 
+import com.service_donneurs.dto.DonneurPage;
 import com.service_donneurs.dto.DonneurRequest;
 import com.service_donneurs.dto.DonneurResponse;
 import com.service_donneurs.config.DonorIdentityProperties;
@@ -9,6 +10,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
 
 @Service
 public class DonneurService {
@@ -24,8 +27,75 @@ public class DonneurService {
     }
 
     public List<DonneurResponse> getAll(String userId, String userRole) {
+        return filter(userId, userRole, null, null, null);
+    }
+
+    /**
+     * Filtered, paged list. A donor always sees only their own record and their
+     * filters are ignored; staff and admins may filter by blood group, city and
+     * exact CIN.
+     */
+    public DonneurPage search(
+            String userId,
+            String userRole,
+            String groupe,
+            String ville,
+            String cin,
+            int page,
+            int size) {
+
+        if (page < 0) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Page invalide");
+        }
+        if (size < 1 || size > 100) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Taille de page invalide (1-100)");
+        }
+        if (cin != null && !cin.isBlank() && !cin.matches("[0-9]{8}")) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "CIN invalide");
+        }
+
+        List<DonneurResponse> all = filter(userId, userRole, groupe, ville, cin);
+        int from = Math.min(page * size, all.size());
+        int to = Math.min(from + size, all.size());
+        return new DonneurPage(
+                all.subList(from, to),
+                all.size());
+    }
+
+    public DonneurResponse getById(Long id, String userId, String userRole) {
+        Donneur donneur = donneurRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Donneur introuvable"));
+        requireReadAccess(donneur.getId(), userId, userRole);
+        return toResponse(donneur);
+    }
+
+    private List<DonneurResponse> filter(
+            String userId,
+            String userRole,
+            String groupe,
+            String ville,
+            String cin) {
+
         if (isStaff(userRole)) {
+            boolean noFilter = isBlank(groupe) && isBlank(ville) && isBlank(cin);
+            if (noFilter) {
+                return donneurRepository.findAll().stream()
+                        .map(this::toResponse)
+                        .toList();
+            }
+            String groupeCible = normalized(groupe);
+            String villeCible = normalized(ville);
             return donneurRepository.findAll().stream()
+                    .filter(donneur -> groupeCible == null
+                            || groupeCible.equals(normalized(donneur.getGroupeSanguin())))
+                    .filter(donneur -> villeCible == null
+                            || villeCible.equals(normalized(donneur.getVille())))
+                    .filter(donneur -> isBlank(cin)
+                            || Objects.equals(cin, donneur.getCin()))
                     .map(this::toResponse)
                     .toList();
         }
@@ -40,11 +110,12 @@ public class DonneurService {
                 .orElseGet(List::of);
     }
 
-    public DonneurResponse getById(Long id, String userId, String userRole) {
-        Donneur donneur = donneurRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Donneur introuvable"));
-        requireReadAccess(donneur.getId(), userId, userRole);
-        return toResponse(donneur);
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
+    }
+
+    private static String normalized(String value) {
+        return isBlank(value) ? null : value.trim().toUpperCase(Locale.ROOT);
     }
 
     public DonneurResponse create(DonneurRequest request) {

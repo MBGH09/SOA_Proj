@@ -11,6 +11,7 @@ import com.service_donneurs.model.EtapeDonType;
 import com.service_donneurs.config.BloodRulesProperties;
 import com.service_donneurs.config.DonorIdentityProperties;
 import com.service_donneurs.repository.DonRepository;
+import com.service_donneurs.repository.EtapeDonRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
@@ -162,6 +163,10 @@ class CertificatServiceTest {
         DonorIdentityProperties donorIdentity = new DonorIdentityProperties();
         donorIdentity.setDemoDonorSubject("donor");
         donorIdentity.setDemoDonorId(3L);
-        return new CertificatService(donRepository, new BloodRulesProperties(), donorIdentity);
+        return new CertificatService(
+                donRepository,
+                mock(EtapeDonRepository.class),
+                new BloodRulesProperties(),
+                donorIdentity);
     }
 }

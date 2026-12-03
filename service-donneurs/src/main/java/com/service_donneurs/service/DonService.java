@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
 import java.time.Duration;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -17,11 +18,17 @@ import org.springframework.web.server.ResponseStatusException;
 
 import com.service_donneurs.client.DonStockGrpcClient;
 import com.service_donneurs.config.BloodRulesProperties;
+import com.service_donneurs.config.DonorIdentityProperties;
+import com.service_donneurs.dto.CentreResponse;
+import com.service_donneurs.dto.DonResponse;
 import com.service_donneurs.dto.DonStartRequest;
+import com.service_donneurs.dto.DonneurResponse;
 import com.service_donneurs.dto.EligibilityResponse;
 import com.service_donneurs.dto.EntretienRequest;
 import com.service_donneurs.dto.EtapeDonResponse;
 import com.service_donneurs.dto.PrelevementRequest;
+import com.service_donneurs.dto.ReceptionRequest;
+import com.service_donneurs.dto.RendezVousResponse;
 import com.service_donneurs.dto.ReposRequest;
 import com.service_donneurs.model.Centre;
 import com.service_donneurs.model.CertificatStatut;
@@ -58,6 +65,7 @@ public class DonService {
 
         private final EligibilityService eligibilityService;
         private final AjournementRepository ajournementRepository;
+        private final DonorIdentityProperties donorIdentity;
 
         public DonService(
                         DonRepository donRepository,
@@ -68,7 +76,8 @@ public class DonService {
                         EligibilityService eligibilityService,
                         AjournementRepository ajournementRepository,
                         BloodRulesProperties rules,
-                        DonStockGrpcClient donStockGrpcClient) {
+                        DonStockGrpcClient donStockGrpcClient,
+                        DonorIdentityProperties donorIdentity) {
 
                 this.donStockGrpcClient = donStockGrpcClient;
                 this.donRepository = donRepository;
@@ -79,6 +88,7 @@ public class DonService {
                 this.eligibilityService = eligibilityService;
                 this.ajournementRepository = ajournementRepository;
                 this.rules = rules;
+                this.donorIdentity = donorIdentity;
         }
 
         public Don startDon(DonStartRequest request) {
@@ -185,6 +195,181 @@ public class DonService {
                                 .orElseThrow(() -> new ResponseStatusException(
                                                 HttpStatus.NOT_FOUND,
                                                 "Don introuvable"));
+        }
+
+        public DonResponse getDonResponse(Long id) {
+                return toResponse(getDon(id));
+        }
+
+        /**
+         * Authorized visit list with the optional filters of the contract. A
+         * donor only ever receives their own visits; staff and admins may filter
+         * by donor, centre, opening day and current step.
+         */
+        public List<DonResponse> search(
+                        Long donneurId,
+                        Long centreId,
+                        LocalDate date,
+                        String etape,
+                        String userId,
+                        String userRole) {
+
+                EtapeDonType etapeFiltre = parseEtape(etape);
+
+                List<Don> dons;
+                if (isStaff(userRole)) {
+                        dons = donRepository.findAll();
+                } else if ("DONOR".equalsIgnoreCase(userRole)) {
+                        Long ownId = donorIdentity.resolveDonorId(userId)
+                                        .orElseThrow(() -> new ResponseStatusException(
+                                                        HttpStatus.FORBIDDEN,
+                                                        "Accès aux visites interdit"));
+                        dons = donRepository.findByDonneur_Id(ownId);
+                } else {
+                        throw new ResponseStatusException(
+                                        HttpStatus.FORBIDDEN,
+                                        "Accès aux visites interdit");
+                }
+
+                return dons.stream()
+                                .filter(don -> donneurId == null
+                                                || (don.getDonneur() != null
+                                                                && donneurId.equals(don.getDonneur().getId())))
+                                .filter(don -> centreId == null
+                                                || (don.getCentre() != null
+                                                                && centreId.equals(don.getCentre().getId())))
+                                .filter(don -> date == null
+                                                || (dateDebut(don) != null
+                                                                && date.equals(dateDebut(don).toLocalDate())))
+                                .filter(don -> etapeFiltre == null || etapeFiltre == don.getEtape())
+                                .sorted(Comparator.comparing(
+                                                this::dateDebut,
+                                                Comparator.nullsLast(Comparator.reverseOrder())))
+                                .map(this::toResponse)
+                                .toList();
+        }
+
+        /**
+         * Completes the reception of a visit already opened at {@code ACCUEIL}:
+         * checks the CIN, records the questionnaire and moves the visit to the
+         * medical interview (R6).
+         */
+        public Don reception(Long id, ReceptionRequest request) {
+                if (request == null
+                                || request.cin() == null
+                                || !request.cin().matches("[0-9]{8}")) {
+                        throw new ResponseStatusException(
+                                        HttpStatus.BAD_REQUEST,
+                                        "CIN valide obligatoire");
+                }
+
+                Don don = getDon(id);
+                if (don.getEtape() != EtapeDonType.ACCUEIL) {
+                        throw new ResponseStatusException(
+                                        HttpStatus.CONFLICT,
+                                        "Etape invalide");
+                }
+                if (don.getDonneur() == null
+                                || !request.cin().equals(don.getDonneur().getCin())) {
+                        throw new ResponseStatusException(
+                                        HttpStatus.CONFLICT,
+                                        "CIN incorrect");
+                }
+
+                if (request.questionnaire() != null) {
+                        etapeDonRepository
+                                        .findFirstByDon_IdAndEtapeOrderByDateHeureDesc(
+                                                        id, EtapeDonType.ACCUEIL)
+                                        .ifPresent(step -> {
+                                                step.setDonnees(request.questionnaire());
+                                                etapeDonRepository.save(step);
+                                        });
+                }
+
+                don.setEtape(EtapeDonType.ENTRETIEN_MEDICAL);
+                return donRepository.save(don);
+        }
+
+        public DonResponse toResponse(Don don) {
+                Donneur donneur = don.getDonneur();
+                Centre centre = don.getCentre();
+                RendezVous rendezVous = don.getRendezVous();
+
+                RendezVousResponse rendezVousResponse = null;
+                if (rendezVous != null) {
+                        rendezVousResponse = new RendezVousResponse(
+                                        rendezVous.getId(),
+                                        donneur == null ? null : donneur.getId(),
+                                        centre == null ? null : centre.getId(),
+                                        rendezVous.getCreneau() == null
+                                                        ? null
+                                                        : rendezVous.getCreneau().getId(),
+                                        rendezVous.getCanal(),
+                                        rendezVous.getStatut(),
+                                        donneur == null
+                                                        ? null
+                                                        : (donneur.getPrenom() + " " + donneur.getNom()).trim(),
+                                        centre == null ? null : centre.getNom(),
+                                        rendezVous.getCreneau() == null
+                                                        ? null
+                                                        : rendezVous.getCreneau().getDebut(),
+                                        rendezVous.getCreneau() == null
+                                                        ? null
+                                                        : rendezVous.getCreneau().getFin());
+                }
+
+                return new DonResponse(
+                                don.getId(),
+                                dateDebut(don),
+                                donneur == null ? null : DonneurResponse.from(donneur),
+                                centre == null
+                                                ? null
+                                                : new CentreResponse(
+                                                                centre.getId(),
+                                                                centre.getNom(),
+                                                                centre.getType(),
+                                                                centre.getVille(),
+                                                                centre.getDateDebut(),
+                                                                centre.getDateFin()),
+                                rendezVousResponse,
+                                don.getEtape() == null ? null : don.getEtape().name(),
+                                don.getDecision() == null ? null : don.getDecision().name(),
+                                don.getStatutSynchro() == null ? null : don.getStatutSynchro().name(),
+                                don.getNumeroDonNational(),
+                                don.getCertificatStatut() == null
+                                                ? null
+                                                : don.getCertificatStatut().name(),
+                                don.getNumeroCertificat(),
+                                don.getDateCertificat());
+        }
+
+        private LocalDateTime dateDebut(Don don) {
+                if (don.getId() == null) {
+                        return null;
+                }
+                return etapeDonRepository
+                                .findFirstByDon_IdAndEtapeOrderByDateHeureDesc(
+                                                don.getId(), EtapeDonType.ACCUEIL)
+                                .map(EtapeDon::getDateHeure)
+                                .orElse(null);
+        }
+
+        private EtapeDonType parseEtape(String etape) {
+                if (etape == null || etape.isBlank()) {
+                        return null;
+                }
+                try {
+                        return EtapeDonType.valueOf(etape.trim().toUpperCase());
+                } catch (IllegalArgumentException exception) {
+                        throw new ResponseStatusException(
+                                        HttpStatus.BAD_REQUEST,
+                                        "Etape invalide");
+                }
+        }
+
+        private static boolean isStaff(String userRole) {
+                return "STAFF_CENTRE".equalsIgnoreCase(userRole)
+                                || "ADMIN".equalsIgnoreCase(userRole);
         }
 
         public List<EtapeDonResponse> getEtapes(Long donId, String userRole) {

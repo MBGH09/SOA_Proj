@@ -9,6 +9,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import com.service_donneurs.client.DonStockGrpcClient;
 import com.service_donneurs.config.BloodRulesProperties;
+import com.service_donneurs.config.DonorIdentityProperties;
 import com.service_donneurs.dto.DonStartRequest;
 import com.service_donneurs.dto.ReposRequest;
 import com.service_donneurs.model.Don;
@@ -51,7 +52,8 @@ class DonServiceRestTest {
                 mock(EligibilityService.class),
                 mock(AjournementRepository.class),
                 new BloodRulesProperties(),
-                mock(DonStockGrpcClient.class));
+                mock(DonStockGrpcClient.class),
+                mock(DonorIdentityProperties.class));
 
         ResponseStatusException exception = assertThrows(
                 ResponseStatusException.class,
@@ -93,7 +95,8 @@ class DonServiceRestTest {
                 mock(EligibilityService.class),
                 mock(AjournementRepository.class),
                 rules,
-                mock(DonStockGrpcClient.class));
+                mock(DonStockGrpcClient.class),
+                mock(DonorIdentityProperties.class));
 
         ResponseStatusException exception = assertThrows(
                 ResponseStatusException.class,
@@ -137,7 +140,8 @@ class DonServiceRestTest {
                 mock(EligibilityService.class),
                 mock(AjournementRepository.class),
                 rules,
-                mock(DonStockGrpcClient.class));
+                mock(DonStockGrpcClient.class),
+                mock(DonorIdentityProperties.class));
 
         Don completed = service.repos(13L, new ReposRequest(0));
 

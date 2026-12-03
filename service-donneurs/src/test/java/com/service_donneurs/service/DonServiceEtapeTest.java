@@ -17,6 +17,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import com.service_donneurs.client.DonStockGrpcClient;
 import com.service_donneurs.config.BloodRulesProperties;
+import com.service_donneurs.config.DonorIdentityProperties;
 import com.service_donneurs.dto.EtapeDonResponse;
 import com.service_donneurs.model.Don;
 import com.service_donneurs.model.EtapeDon;
@@ -96,6 +97,7 @@ class DonServiceEtapeTest {
                 mock(EligibilityService.class),
                 mock(AjournementRepository.class),
                 new BloodRulesProperties(),
-                mock(DonStockGrpcClient.class));
+                mock(DonStockGrpcClient.class),
+                mock(DonorIdentityProperties.class));
     }
 }

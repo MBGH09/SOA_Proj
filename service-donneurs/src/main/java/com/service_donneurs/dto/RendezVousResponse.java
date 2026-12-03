@@ -1,5 +1,7 @@
 package com.service_donneurs.dto;
 
+import java.time.LocalDateTime;
+
 public record RendezVousResponse(
 
         Long id,
@@ -12,7 +14,15 @@ public record RendezVousResponse(
 
         String canal,
 
-        String statut
+        String statut,
+
+        String donneurNom,
+
+        String centreNom,
+
+        LocalDateTime debut,
+
+        LocalDateTime fin
 
 ) {
 }

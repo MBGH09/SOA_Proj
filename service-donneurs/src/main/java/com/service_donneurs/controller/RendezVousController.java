@@ -22,10 +22,15 @@ public class RendezVousController {
 
     @GetMapping
     public List<RendezVousResponse> getAll(
+            @RequestParam(name = "donneurId", required = false) Long donneurId,
+            @RequestParam(name = "centreId", required = false) Long centreId,
+            @RequestParam(name = "date", required = false) java.time.LocalDate date,
+            @RequestParam(name = "statut", required = false) String statut,
             @RequestHeader(name = "X-User-Id", required = false) String userId,
             @RequestHeader(name = "X-User-Role", required = false) String userRole) {
 
-        return rendezVousService.getAll(userId, userRole);
+        return rendezVousService.search(
+                userId, userRole, donneurId, centreId, date, statut);
     }
 
     @GetMapping("/{id}")
@@ -72,6 +77,14 @@ public RendezVousResponse create(
             @RequestHeader(name = "X-User-Role", required = false) String userRole) {
 
         return rendezVousService.annuler(id, userId, userRole);
+    }
+
+    @PostMapping("/{id}/absence")
+    public RendezVousResponse marquerAbsent(
+            @PathVariable Long id,
+            @RequestHeader(name = "X-User-Role", required = false) String userRole) {
+
+        return rendezVousService.marquerAbsent(id, userRole);
     }
 
     @DeleteMapping("/{id}")

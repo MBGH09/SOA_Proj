@@ -55,19 +55,47 @@ public class RendezVousService {
     }
 
     public List<RendezVousResponse> getAll(String userId, String userRole) {
+        return search(userId, userRole, null, null, null, null);
+    }
+
+    /**
+     * Authorized list with the optional filters of the contract. A donor can
+     * never widen the list beyond their own appointments.
+     */
+    public List<RendezVousResponse> search(
+            String userId,
+            String userRole,
+            Long donneurId,
+            Long centreId,
+            LocalDate date,
+            String statut) {
+
         List<RendezVous> rendezVous;
         if (isStaff(userRole)) {
             rendezVous = rendezVousRepository.findAll();
         } else if ("DONOR".equalsIgnoreCase(userRole)) {
-            Long donneurId = donorIdentity.resolveDonorId(userId)
+            Long ownId = donorIdentity.resolveDonorId(userId)
                     .orElseThrow(this::forbiddenAccess);
-            rendezVous = rendezVousRepository.findByDonneurId(donneurId);
+            rendezVous = rendezVousRepository.findByDonneurId(ownId);
         } else {
             throw forbiddenAccess();
         }
 
         return rendezVous
                 .stream()
+                .filter(rdv -> donneurId == null
+                        || (rdv.getDonneur() != null
+                                && donneurId.equals(rdv.getDonneur().getId())))
+                .filter(rdv -> centreId == null
+                        || (rdv.getCentre() != null
+                                && centreId.equals(rdv.getCentre().getId())))
+                .filter(rdv -> date == null
+                        || (rdv.getCreneau() != null
+                                && rdv.getCreneau().getDebut() != null
+                                && date.equals(rdv.getCreneau().getDebut().toLocalDate())))
+                .filter(rdv -> statut == null
+                        || statut.isBlank()
+                        || statut.equalsIgnoreCase(rdv.getStatut()))
                 .map(this::toResponse)
                 .toList();
     }
@@ -235,6 +263,29 @@ public class RendezVousService {
                 rendezVousRepository.save(rdv));
     }
 
+    /**
+     * A donor who did not turn up: PLANIFIE to ABSENT. Reserved to staff and
+     * admins; any other current state is a 409.
+     */
+    public RendezVousResponse marquerAbsent(Long id, String userRole) {
+        if (!isStaff(userRole)) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Marquage d'absence réservé au personnel");
+        }
+        RendezVous rdv = rendezVousRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Rendez-vous introuvable"));
+        if (!"PLANIFIE".equals(rdv.getStatut())) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Le rendez-vous n'est plus dans l'état PLANIFIE");
+        }
+        rdv.setStatut("ABSENT");
+        return toResponse(rendezVousRepository.save(rdv));
+    }
+
     public void delete(Long id, String userId, String userRole) {
         RendezVous rdv = rendezVousRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(
@@ -340,24 +391,32 @@ public class RendezVousService {
     private RendezVousResponse toResponse(
             RendezVous rendezVous) {
 
+        Donneur donneur = rendezVous.getDonneur();
+        Centre centre = rendezVous.getCentre();
+        Creneau creneau = rendezVous.getCreneau();
+
         return new RendezVousResponse(
 
                 rendezVous.getId(),
 
-                rendezVous.getDonneur() == null
-                        ? null
-                        : rendezVous.getDonneur().getId(),
+                donneur == null ? null : donneur.getId(),
 
-                rendezVous.getCentre() == null
-                        ? null
-                        : rendezVous.getCentre().getId(),
+                centre == null ? null : centre.getId(),
 
-                rendezVous.getCreneau() == null
-                        ? null
-                        : rendezVous.getCreneau().getId(),
+                creneau == null ? null : creneau.getId(),
 
                 rendezVous.getCanal(),
 
-                rendezVous.getStatut());
+                rendezVous.getStatut(),
+
+                donneur == null
+                        ? null
+                        : (donneur.getPrenom() + " " + donneur.getNom()).trim(),
+
+                centre == null ? null : centre.getNom(),
+
+                creneau == null ? null : creneau.getDebut(),
+
+                creneau == null ? null : creneau.getFin());
     }
 }

@@ -16,6 +16,8 @@ public interface DonRepository extends JpaRepository<Don, Long> {
 
     boolean existsByRendezVous_Id(Long rendezVousId);
 
+    List<Don> findByDonneur_Id(Long donneurId);
+
     Optional<Don> findByNumeroCertificat(String numeroCertificat);
 
     @Query("select don.id from Don don where don.statutSynchro = :statutSynchro and don.etape in :etapes")

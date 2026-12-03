@@ -1,9 +1,11 @@
 package com.service_donneurs.controller;
 
+import com.service_donneurs.dto.DonneurPage;
 import com.service_donneurs.dto.DonneurRequest;
 import com.service_donneurs.dto.DonneurResponse;
 import com.service_donneurs.service.DonneurService;
 
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -22,9 +24,19 @@ public class DonneurController {
 
     @GetMapping
     public List<DonneurResponse> getAll(
+            @RequestParam(name = "groupe", required = false) String groupe,
+            @RequestParam(name = "ville", required = false) String ville,
+            @RequestParam(name = "cin", required = false) String cin,
+            @RequestParam(name = "page", required = false, defaultValue = "0") int page,
+            @RequestParam(name = "size", required = false, defaultValue = "20") int size,
             @RequestHeader(name = "X-User-Id", required = false) String userId,
-            @RequestHeader(name = "X-User-Role", required = false) String userRole) {
-        return donneurService.getAll(userId, userRole);
+            @RequestHeader(name = "X-User-Role", required = false) String userRole,
+            HttpServletResponse response) {
+
+        DonneurPage result = donneurService.search(
+                userId, userRole, groupe, ville, cin, page, size);
+        response.setHeader("X-Total-Count", Long.toString(result.total()));
+        return result.content();
     }
 
     @GetMapping("/{id}")
