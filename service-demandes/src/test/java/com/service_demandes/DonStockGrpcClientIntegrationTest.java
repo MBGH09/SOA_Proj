@@ -9,6 +9,7 @@ import com.service_demandes.config.DemandesRulesProperties;
 import com.service_demandes.entity.Composant;
 import com.service_demandes.entity.GroupeSanguin;
 import com.service_demandes.entity.Urgence;
+import com.service_demandes.exception.RequeteInvalideException;
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
 import io.grpc.Status;
@@ -188,11 +189,11 @@ class DonStockGrpcClientIntegrationTest {
     }
 
     @Test
-    void verifierEtReserver_leveIllegalArgumentSurNOT_FOUND() {
+    void verifierEtReserver_leveRequeteInvalideSurNOT_FOUND() {
         erreurVerifier.set(Status.NOT_FOUND);
 
         assertThatThrownBy(() -> client.verifierEtReserver(uneCommande()))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(RequeteInvalideException.class);
     }
 
     @Test

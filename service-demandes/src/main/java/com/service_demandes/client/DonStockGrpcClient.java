@@ -139,10 +139,10 @@ public class DonStockGrpcClient implements DonStockClient {
             // Ces erreurs ne doivent PAS passer par le fallback DonStockIndisponibleException
             // car elles indiquent un problème client terminal (R10)
             if (code == io.grpc.Status.Code.NOT_FOUND) {
-                throw new IllegalArgumentException("Lieu inconnu : " + requete.getLieuId(), ex);
+                throw new RequeteInvalideException("Lieu inconnu : " + requete.getLieuId());
             }
             if (code == io.grpc.Status.Code.INVALID_ARGUMENT) {
-                throw new IllegalArgumentException("Paramètres invalides : " + ex.getMessage(), ex);
+                throw new RequeteInvalideException("Paramètres invalides : " + ex.getMessage());
             }
             
             // Autres codes = panne temporaire (UNAVAILABLE, DEADLINE_EXCEEDED, etc.)
