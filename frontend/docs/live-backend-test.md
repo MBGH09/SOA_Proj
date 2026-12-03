@@ -1,39 +1,72 @@
 # Testing the frontend against the live Gateway
 
-This page is the manual test script for the only backend surface that exists in
-`develop` today. Everything else stays on the local demo fixtures on purpose.
+Every screen of the app has a live path through the Gateway: the backend now
+exposes eligibility, centres and slots, appointments, visits and reception,
+deferrals, certificates, requests, appeals and stock (levels *and* thresholds).
+There is no demo fallback any more — when a call fails, the screen shows its
+error state and the message the Gateway returned.
 
-## 1. What is actually live
+This page is the manual test script: the endpoint table, how to start the
+stack, the accounts, and a walk through the seven demo scenarios D1–D7.
 
-Verified against the controllers, not the gateway routes:
+## 1. What is live
+
+Verified against the controllers (`service-donneurs`, `service-demandes`,
+`service-don-stock`), not only the Gateway routes.
 
 | Call | Role | Used by |
 |---|---|---|
 | `POST /api/v1/auth/login` | public | `/login` |
 | `POST /api/v1/donneurs` | public | `/donor/register` |
-| `GET /api/v1/donneurs` | `DONOR`, `STAFF_CENTRE`, `ADMIN` | not called by a screen |
-| `POST /api/v1/demandes` | `HOPITAL`, `ADMIN` | `/hospital/requests/new` |
+| `GET /api/v1/donneurs` (`groupeSanguin`, `ville`, `cin`, page/size) | donor self, `STAFF_CENTRE`, `ADMIN` | donor id at login, staff CIN lookup |
+| `GET /api/v1/donneurs/{id}` | owner, `STAFF_CENTRE`, `ADMIN` | donor profile |
+| `PUT` / `DELETE /api/v1/donneurs/{id}` | owner, `ADMIN` | profile maintenance |
+| `GET /api/v1/donneurs/{id}/eligibilite` | owner, `STAFF_CENTRE`, `ADMIN` | `/donor/eligibility` (R1–R4) |
+| `GET /api/v1/centres`, `/centres/{id}`, `/centres/{id}/creneaux` | public | booking, staff day |
+| `GET` / `POST /api/v1/creneaux`, `DELETE /api/v1/creneaux/{id}` | `STAFF_CENTRE`, `ADMIN` | C5 open slots (R21/R22) |
+| `GET /api/v1/rendez-vous` (`donneurId`, `centreId`, `date`, `statut`) | owner, `STAFF_CENTRE`, `ADMIN` | `/donor/appointments`, C1 |
+| `POST /api/v1/rendez-vous` | owner | booking (R21–R23) |
+| `PATCH /api/v1/rendez-vous/{id}`, `PUT /{id}/annuler`, `DELETE /{id}` | owner, `STAFF_CENTRE`, `ADMIN` | reschedule, cancel |
+| `POST /api/v1/rendez-vous/{id}/absence` | `STAFF_CENTRE`, `ADMIN` | C1 “no-show” |
+| `GET /api/v1/dons` (`donneurId`, `centreId`, `date`, `etape`) | owner, `STAFF_CENTRE`, `ADMIN` | certificate list, C1 board |
+| `POST /api/v1/dons` | `STAFF_CENTRE`, `ADMIN` | walk-in reception |
+| `POST /api/v1/dons/{id}/reception` | `STAFF_CENTRE`, `ADMIN` | C2 reception (R6) |
+| `POST /api/v1/dons/{id}/entretien` | `STAFF_CENTRE`, `ADMIN` | C3 interview (R7) |
+| `POST /api/v1/dons/{id}/prelevement` | `STAFF_CENTRE`, `ADMIN` | C3 collection (R8) |
+| `POST /api/v1/dons/{id}/repos` | `STAFF_CENTRE`, `ADMIN` | C4 rest (R9) |
+| `GET /api/v1/dons/{id}/etapes`, `GET /api/v1/dons/{id}` | owner, `STAFF_CENTRE`, `ADMIN` | visit timeline |
+| `GET /api/v1/dons/{id}/certificat` (JSON, `Accept: application/pdf` for the PDF) | owner, `STAFF_CENTRE`, `ADMIN` | `/donor/certificates` (R24–R27) |
+| `GET /api/v1/certificats/{numero}` | public | certificate verification |
+| `GET` / `POST /api/v1/donneurs/{id}/ajournements`, `DELETE /{ajournementId}` | `STAFF_CENTRE`, `ADMIN` | deferrals (R4) |
+| `POST /api/v1/demandes` | `HOPITAL`, `ADMIN` | `/hospital/requests/new` (R11–R19) |
 | `GET /api/v1/demandes` (`statut`, `hopitalId`) | any valid token | `/hospital/requests` |
-| `GET /api/v1/demandes/{id}` | any valid token | `/hospital/requests/{id}` |
-| `PATCH /api/v1/demandes/{id}` | `HOPITAL`, `ADMIN` | "Correct the number by hand" |
+| `GET /api/v1/demandes/{id}` | any valid token | request detail |
+| `PATCH /api/v1/demandes/{id}` | `HOPITAL`, `ADMIN` | cancel / correct the counter |
+| `POST` / `GET /api/v1/demandes/{id}/compensations` | `HOPITAL`, `ADMIN` | family certificate (R26) |
+| `GET /api/v1/appels` (`statut`), `GET /api/v1/appels/{id}` | public | `/donor/appeals`, `/hospital/appeals` |
+| `POST /api/v1/appels` | `HOPITAL`, `ADMIN` | open an appeal |
+| `PATCH /api/v1/appels/{id}` | `HOPITAL`, `ADMIN` | close an appeal |
+| `GET /api/v1/stock/niveaux` (`lieuId`, `groupeSanguin`) | `HOPITAL`, `STAFF_CENTRE`, `ADMIN` | `/hospital/stock`, `/admin/stock`, `/admin/thresholds` |
+| `PUT /api/v1/stock/lieux/{lieuId}/seuils` | `ADMIN` | `/admin/thresholds` save |
 
-Not live, even though the Gateway has a route for them:
+The stock SSE stream (`GET /api/v1/stock/niveaux/flux`) is routed and
+implemented, but the screen polls `GET /stock/niveaux`: a browser `EventSource`
+cannot send the bearer token.
 
-- `GET /api/eligibility/{cin}` exists in `service-donneurs` but is **not routed**
-  by the Gateway (`/api/v1/donneurs/**` only). Eligibility therefore keeps using
-  the local rule engine, fed with the donor the Gateway just created.
-- centres, slots, appointments, donation visits, deferrals, certificates, stock
-  reads. The routes exist; the controllers do not.
-
-The app decides this per feature, not with one global switch:
+The app decides live vs fixtures per feature, not with one global switch:
 
 ```
-USE_MOCKS=false LIVE_FEATURES=donors,requests
+USE_MOCKS=false LIVE_FEATURES=donors,appointments,visits,deferrals,certificates,requests,appeals,stock
 ```
 
-`LIVE_FEATURES` defaults to `donors,requests`. Do not add `appointments`,
-`certificates`, `stock`, `visits` or `deferrals` until their controllers exist;
-those screens would show a 404 instead of the demo.
+That full list is the default of `LIVE_FEATURES`; a feature removed from it
+falls back to the local fixtures (useful to isolate a service). Two role limits
+to remember:
+
+- stock is readable and writable by role: `ADMIN` writes thresholds; `HOPITAL`
+  and `STAFF_CENTRE` only read; the donor “Stock” item answers 403 in live mode.
+- appeals are readable by everyone, but opening and closing them needs
+  `HOPITAL` or `ADMIN`.
 
 ## 2. Start the stack
 
@@ -51,6 +84,9 @@ Invoke-RestMethod http://localhost:8080/actuator/health
 The `.env.example` values are enough for a local demo: the four demo passwords
 are `change-me` and `JWT_SECRET` is long enough for the Gateway. If you change a
 `DEMO_*_PASSWORD`, use the new value on the login page.
+
+The stock levels come from the gRPC stream of `service-don-stock`; the images
+must be rebuilt after a pull (`--build`).
 
 ### B. No PostgreSQL: H2 in-memory (local development only)
 
@@ -100,13 +136,12 @@ $env:CORS_ALLOWED_ORIGINS='http://localhost:3000'
 mvn spring-boot:run
 ```
 
-Then run the frontend exactly as in section 3. No `service-don-stock` is needed:
-a new request stays `EN_ATTENTE` (202) and stock screens remain on fixtures.
+Then run the frontend exactly as in section 3. No `service-don-stock` is needed
+for the request and visit flows: a new request stays `EN_ATTENTE` (202) and the
+stock screens show their error state while its cache is empty.
 
 Caveats: data disappears when a service stops; H2 is a test dependency, so do
-not use this for the Docker demo or the defense. The H2 profile has been run
-end-to-end here: login, donor registration, request creation (202
-`EN_ATTENTE`) and request list all answered.
+not use this for the Docker demo or the defense.
 
 ### Smoke test
 
@@ -118,6 +153,8 @@ $login = Invoke-RestMethod -Method Post `
 
 $headers = @{ Authorization = "Bearer $($login.token)" }
 Invoke-RestMethod -Uri 'http://localhost:8080/api/v1/demandes' -Headers $headers
+Invoke-RestMethod -Uri 'http://localhost:8080/api/v1/appels' -Headers $headers
+Invoke-RestMethod -Uri 'http://localhost:8080/api/v1/stock/niveaux' -Headers $headers
 ```
 
 ## 3. Run the frontend
@@ -127,10 +164,10 @@ cd D:\Study\p\SOA_Proj\frontend
 flutter pub get
 flutter run -d chrome --web-port=3000 `
   --dart-define=USE_MOCKS=false `
-  --dart-define=LIVE_FEATURES=donors,requests `
   --dart-define=API_BASE_URL=http://localhost:8080
 ```
 
+`LIVE_FEATURES` defaults to the full list, so no extra flag is needed.
 `--web-port=3000` is required: the Gateway's default CORS origin is
 `http://localhost:3000`.
 
@@ -142,54 +179,84 @@ demo). The role switcher is replaced by **Sign out**.
 
 | Username | Password (`.env.example`) | Lands on | Live screens |
 |---|---|---|---|
-| `donor` | `change-me` | `/donor/appeals` | registration, eligibility (local rule engine) |
-| `staff` | `change-me` | `/centre/today` | none, demo fixtures |
-| `hopital` | `change-me` | `/hospital/requests` | requests list, new request, detail, correction |
-| `admin` | `change-me` | `/admin/thresholds` | demo fixtures |
+| `donor` | `change-me` | `/donor/appeals` | registration, eligibility (R1–R4), booking, visits, certificates, deferrals |
+| `staff` | `change-me` | `/centre/today` | visits board, reception, interview, collection, rest, CIN lookup, slots |
+| `hopital` | `change-me` | `/hospital/requests` | requests, compensation list, appeals, stock |
+| `admin` | `change-me` | `/admin/thresholds` | stock levels and **threshold save** |
 
-## 5. Manual test script
+## 5. Demo scenarios D1–D7
 
-### A. Login
+### D1 — Donor registers, books, the four steps, certificate, stock rises
 
-1. Open `http://localhost:3000`; the app redirects to `/login`.
-2. Submit empty fields: both field errors appear, no call is made.
-3. `hopital` / `wrong`: "Wrong username or password." and no token.
-4. `hopital` / `change-me`: the hospital request list opens.
-5. Paste `/centre/today` in the address bar: the router sends you back to
-   `/hospital/requests` (role guard).
-6. **Sign out**: the token is dropped and `/login` returns.
+1. Sign in as `donor`, open **Register** (`/donor/register`): unique 8-digit
+   CIN, date of birth between 18 and 70, at least 50 kg. Success goes to
+   eligibility, computed by the service (`GET /donneurs/{id}/eligibilite`).
+2. **Book** (`/donor/book`): pick a centre and a slot in the next seven days.
+   The booking sends `canal = EN_LIGNE` and appears under `/donor/appointments`.
+3. Sign in as `staff`; open **Today** (`/centre/today`). The booked donor is in
+   the agenda. Walk through **Reception → Interview → Collection → Rest**; the
+   card only offers the next step (R6), collection refuses anything but 450 ml
+   (R8), and the visit ends after 15 minutes of rest (R9).
+4. Back as `donor`, open **Certificates** (`/donor/certificates`): the finished
+   visit shows its certificate; the PDF downloads from
+   `GET /dons/{id}/certificat`.
+5. Watch the stock board (as `staff`): the level rises once the pouch is
+   qualified (`en_qualification` moves to `disponible` after
+   `DELAI_QUALIFICATION_SEC`).
 
-### B. Hospital request (the main live flow)
+### D2 — A 48 kg donor refused, a donor with a recent tattoo deferred
 
-1. **New request**: choose a group, component, reason, urgency, quantity and
-   (optionally) 2 or 3 family donors.
-2. Submit. A 201 means the stock answered immediately (`SATISFAITE`); a 202 is
-   the normal demo answer (`EN_ATTENTE` or `APPROVISIONNEMENT_EN_COURS`).
-3. The new request appears in **Requests**; open it and check the fields.
-4. If the counter is above zero, **Correct the number by hand** sends
-   `PATCH /api/v1/demandes/{id}` and the value sticks after a refresh.
-5. Refresh the browser: the request is still there (Postgres), which proves it
-   is not a fixture.
+1. As `donor`, register a donor of 48 kg: eligibility answers `NON_ELIGIBLE`
+   with the weight reason (R3).
+2. Register a donor whose CIN has an active deferral, or add one from the
+   staff area (`POST /donneurs/{id}/ajournements`): eligibility answers
+   `AJOURNE_TEMPORAIREMENT` until `dateFin` (R4).
 
-"Add a certificate" is hidden in live mode: `POST /demandes/{id}/compensations`
-is not implemented. The card explains this instead of showing a button that
-would 404.
+### D3 — Hospital with a bank: 3 pouches, local reservation, 201
 
-### C. Donor registration
+1. Sign in as `hopital`, **New request**: group, component, reason, urgency,
+   quantity 3, and 2–3 family donors (R17).
+2. A centre with a blood bank (`CHU Habib Bourguiba`, `CHU Hedi Chaker`) uses
+   its local stock first (R13); the request answers 201 `SATISFAITE` and the
+   stock of that place drops by 3.
 
-1. Sign out, sign in as `donor`.
-2. **Register** (`/donor/register`): use a unique 8-digit CIN, a date of birth
-   between 18 and 70, at least 50 kg, and tick *first donation* when relevant.
-3. Success goes to eligibility. The answer is computed locally from the donor
-   you just created, because the eligibility route is not exposed.
-4. Register the same CIN again: the Gateway's 409 is shown as "This ID number is
-   already registered."
+### D4 — Clinic without a bank: central order, 202, delivery, `SATISFAITE`
 
-### D. Everything else
+1. Request at a place typed `CLINIQUE_SANS_STOCK`: it always goes to the central
+   system (R12). The answer is 202 and the request stays
+   `APPROVISIONNEMENT_EN_COURS`.
+2. The central supply tries the regional CRTS first, then the CNTS (R14); once
+   the delivery is confirmed the request becomes `SATISFAITE`.
 
-Stock, appointments, certificates, visits, deferrals and appeals still show the
-demo fixtures. That is expected with the default `LIVE_FEATURES`; they are not
-part of this test.
+### D5 — Nobody has the blood: `EN_PENURIE`, public appeal, a donor books
+
+1. Request a group/component the stock has nowhere: the request is
+   `EN_PENURIE`, answer 202, and a public appeal opens (R16).
+2. As `donor`, **Appeals** (`/donor/appeals`) lists the new appeal; booking from
+   it fills the slot (R21).
+3. As `hopital`, **Appeals** (`/hospital/appeals`) can open a manual appeal and
+   close the automatic one.
+
+### D6 — Failures (resilience)
+
+Run `scripts/demo-resilience.ps1` (Windows) or `scripts/demo-resilience.sh`:
+
+1. **Don & Stock stopped**: a new request stays `EN_ATTENTE`, answers 202, the
+   breaker opens and the reconciliation job retries.
+2. **CNTS slow**: recreate `service-cnts` with `CNTS_LATENCY_MS=5000` and watch
+   the retries in its logs (`SOAP_TIMEOUT_MS`, 3 retries with backoff).
+3. **Same call twice**: the gRPC `VerifierEtReserver` returns the same effect
+   for the same `demande_id` (R18).
+4. **CNTS down at the end of a visit**: the donation is `A_SYNCHRONISER` or the
+   certificate `A_EMETTRE`; the retry job finishes it once CNTS is back.
+
+### D7 — A family certificate number counted once
+
+1. As `hopital`, open a request that asked for family donors and add a
+   certificate number (`POST /demandes/{id}/compensations`). The service checks
+   the number with `GET /certificats/{numero}` first.
+2. Add the same number again: 409 (R26). A number on another request is refused
+   too.
 
 ## 6. If a call fails
 
@@ -198,5 +265,17 @@ part of this test.
 | Browser CORS error | app not on port 3000, or `CORS_ALLOWED_ORIGINS` changed |
 | 401 on every call after login | `JWT_SECRET` empty/too short, Gateway restarted, or token expired (1 h) |
 | 403 on `POST /demandes` | signed in as `donor`/`staff`, not `hopital`/`admin` |
-| 404 on eligibility/stock/appointments | feature not implemented; remove it from `LIVE_FEATURES` |
+| 403 on `/stock/niveaux` | signed in as `donor`; stock is hospital/staff/admin only |
+| 403 on `PUT /stock/lieux/{id}/seuils` | signed in as `hopital`/`staff`; only `admin` writes thresholds |
+| 404 `STOCK_SITE_NOT_FOUND` | the place published no level; a real answer, shown as-is |
+| 503 on `/stock/niveaux` | `service-don-stock` down or its gRPC stream has no snapshot yet |
 | Gateway container restarts | `.env` missing `POSTGRES_USER`/`POSTGRES_PASSWORD`/`JWT_SECRET` |
+
+### Limitation of this environment
+
+The Docker daemon is not available in the environment this branch was built in
+(`npipe:////./pipe/dockerDesktopLinuxEngine` unreachable), so the live D1–D7
+run could not be executed here. The backend suites (`gateway`,
+`service-donneurs`, `service-demandes`, `service-don-stock`) and the frontend
+`flutter analyze` / `flutter test` all pass; D1–D7 must be replayed once Docker
+is available.

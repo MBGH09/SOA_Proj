@@ -1,9 +1,12 @@
 # National Blood Network — Flutter frontend
 
-**Status: all 28 screens are routed and implemented; review fixes applied.**
+**Status: all 28 screens are routed and implemented; every screen runs live.**
 The five findings of the frontend review are addressed: the 18–70 age rule with
 `premierDon` (R1/R2), booking slots for the next seven days, no placeholder
-routes, and a shared Gateway client with a mock-to-live switch.
+routes, and a shared Gateway client with a mock-to-live switch. The live
+backend now exposes every feature the app needs (eligibility, centres and slots,
+appointments, visits and reception, deferrals, certificates, requests, appeals,
+stock and thresholds), so no screen falls back to the demo fixtures.
 The React/Vite deviation is recorded at the bottom of this file.
 
 Design source of truth: `../out/project.figcraft` (exported PNGs in `../out/`).
@@ -22,10 +25,10 @@ Design tokens: [`docs/tokens.md`](docs/tokens.md).
 | HTTP | `dio` | 5.11.1 |
 | Formatting | `intl` | 0.20.2 |
 
-The backend is consumed **per feature**: only the endpoints that exist in
-`develop` talk to the Gateway (donor registration and hospital requests). Every
-other screen still runs on the local demo fixtures. The switch is
-`--dart-define=USE_MOCKS=false` plus `LIVE_FEATURES` — no screen changes.
+The backend is consumed per feature, but every feature is now live: only the
+switches below choose between the Gateway and the local demo fixtures. The
+switch is `--dart-define=USE_MOCKS=false` plus `LIVE_FEATURES` — no screen
+changes.
 
 ## Run
 
@@ -39,7 +42,7 @@ flutter run -d chrome --web-port=3000 --dart-define=USE_MOCKS=true
 # Gateway: the whole stack must be up (Compose), CORS allows :3000
 flutter run -d chrome --web-port=3000 `
   --dart-define=USE_MOCKS=false `
-  --dart-define=LIVE_FEATURES=donors,requests `
+  --dart-define=LIVE_FEATURES=donors,appointments,visits,deferrals,certificates,requests,appeals,stock `
   --dart-define=API_BASE_URL=http://localhost:8080
 ```
 
@@ -65,17 +68,19 @@ Both values are read at build time from `--dart-define`; no URL is compiled into
 | Flag | Default | Meaning |
 |---|---|---|
 | `USE_MOCKS` | `true` | Serve every call from `lib/data/mock`. |
-| `LIVE_FEATURES` | `donors,requests` | Comma-separated features that use the Gateway when `USE_MOCKS=false`: `donors` (registration), `requests` (hospital requests). Opt-in only once a controller exists: `appointments`, `certificates`, `stock`, `visits`, `deferrals`. |
+| `LIVE_FEATURES` | `donors,appointments,visits,deferrals,certificates,requests,appeals,stock` | Comma-separated features that use the Gateway when `USE_MOCKS=false`: `donors` (registration + eligibility), `appointments` (centres, slots, booking, cancel, absence), `visits` (staff board, reception, interview, collection, rest, refusal), `deferrals` (CIN lookup + record), `certificates` (list + PDF + verification), `requests` (hospital requests + compensation list), `appeals` (public appeals, hospital open/close), `stock` (levels and thresholds, read and write). |
 | `API_BASE_URL` | `http://localhost:8080` | Gateway only — never a service directly. |
 | `HOSPITAL_ID` / `HOSPITAL_NAME` | demo hospital | Live hospital request identity. |
 | `CENTRE_ID` | `1` | Live staff centre identity. |
 
 The shared client is `lib/core/network/api_client.dart` (Dio, connect/receive
 timeouts, bearer token, standard error JSON → `ApiError`). `lib/data/remote/`
-holds the contract calls and the live repositories. Live today: `POST
-/api/v1/auth/login`, donor registration and the hospital request
-create/list/read/update. Eligibility, booking, stock, certificates and visits
-stay on fixtures until their controllers are merged; the table in
+holds the contract calls and the live repositories. Every feature is live:
+`POST /api/v1/auth/login`, donor registration and `GET /donneurs/{id}/eligibilite`,
+centres and slots, booking and cancellation, the staff visits (reception,
+interview, collection, rest, absence), deferrals, the certificate list, PDF and
+verification, the hospital requests with their compensation list, the public
+appeals and the stock levels with the admin threshold write. The table in
 [`docs/live-backend-test.md`](docs/live-backend-test.md) is the verified list.
 
 ## Layout
@@ -176,11 +181,12 @@ still missing.
 
 ## Next steps
 
-1. Close the remaining frontend contract gaps (staff board, CIN lookup, appeal
-   fields, stock places/thresholds) and add those features to `LIVE_FEATURES`.
-2. Add the live certificate list once `GET /dons?donneurId=` exists (study gap 1).
-3. Wire the SSE stock stream (`/api/v1/stock/niveaux/flux`) so H4 can replace
-   the snapshot-only read in `stockSnapshotProvider`.
-4. Port to React/Vite or get the deviation accepted (see above).
+1. Wire the SSE stock stream (`/api/v1/stock/niveaux/flux`) so H4 can replace
+   the snapshot-only read in `stockSnapshotProvider`. A browser `EventSource`
+   cannot send the bearer token, so the polling read stays until the stream is
+   authenticated another way.
+2. Give the stock place a stable link to the Donneurs centre (the two services
+   seed different ids), so a staff centre picks its place without a name match.
+3. Port to React/Vite or get the deviation accepted (see above).
 
 See [`docs/architecture.md`](docs/architecture.md) and [`docs/screen-map.md`](docs/screen-map.md).
