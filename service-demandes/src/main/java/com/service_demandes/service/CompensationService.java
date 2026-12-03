@@ -1,6 +1,5 @@
 package com.service_demandes.service;
 
-import com.service_demandes.client.DonneursClient;
 import com.service_demandes.client.DonneursClient.CertificatInvalideException;
 import com.service_demandes.client.DonneursClient.DonneursIndisponibleException;
 import com.service_demandes.dto.CreateCompensationRequest;
@@ -41,16 +40,16 @@ public class CompensationService {
 
     private final CompensationRepository compensationRepository;
     private final DemandeRepository demandeRepository;
-    private final DonneursClient donneursClient;
+    private final CertificatVerificateur certificatVerificateur;
     private final EntityManager entityManager;
 
     public CompensationService(CompensationRepository compensationRepository,
                                DemandeRepository demandeRepository,
-                               DonneursClient donneursClient,
+                               CertificatVerificateur certificatVerificateur,
                                EntityManager entityManager) {
         this.compensationRepository = compensationRepository;
         this.demandeRepository      = demandeRepository;
-        this.donneursClient         = donneursClient;
+        this.certificatVerificateur = certificatVerificateur;
         this.entityManager          = entityManager;
     }
 
@@ -157,7 +156,7 @@ public class CompensationService {
      */
     private void verifierValiditeCertificatDansServiceDonneurs(String numeroCertificat) {
         try {
-            donneursClient.verifierCertificat(numeroCertificat);
+            certificatVerificateur.verifier(numeroCertificat);
         } catch (CertificatInvalideException erreurValidation) {
             throw new RequeteInvalideException(
                     "Certificat inconnu ou invalide : " + numeroCertificat);

@@ -58,9 +58,8 @@ public class DonneursClient {
      * Vérifie si un numéro de certificat est valide en appelant {@code GET /api/v1/certificats/{numero}}.
      *
      * @return {@code true} si le service répond 200 (certificat valide)
-     * @throws DonneursIndisponibleException si Donneurs est down ou le disjoncteur est ouvert
+     * @throws DonneursIndisponibleException si Donneurs est down
      */
-    @CircuitBreaker(name = "donneurs", fallbackMethod = "fallbackVerifier")
     public boolean verifierCertificat(String numeroCertificat) {
         try {
             http.get()
@@ -78,13 +77,6 @@ public class DonneursClient {
             log.warn("Erreur lors de la vérification du certificat {} : {}", numeroCertificat, e.getMessage());
             throw new DonneursIndisponibleException("service-donneurs injoignable", e);
         }
-    }
-
-    @SuppressWarnings("unused")
-    private boolean fallbackVerifier(String numeroCertificat,
-                                     io.github.resilience4j.circuitbreaker.CallNotPermittedException ex) {
-        log.warn("Disjoncteur donneurs OUVERT — vérification du certificat {} impossible", numeroCertificat);
-        throw new DonneursIndisponibleException("Disjoncteur ouvert vers service-donneurs", ex);
     }
 
     // -------------------------------------------------------------------------

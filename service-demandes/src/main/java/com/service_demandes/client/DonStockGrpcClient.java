@@ -1,9 +1,13 @@
 package com.service_demandes.client;
 
 import com.service_demandes.config.DemandesRulesProperties;
+import com.service_demandes.dto.SeuilAlerteRequest;
 import com.service_demandes.entity.Composant;
 import com.service_demandes.entity.GroupeSanguin;
 import com.service_demandes.entity.Urgence;
+import com.service_demandes.exception.RequeteInvalideException;
+import com.service_demandes.exception.RessourceIntrouvableException;
+import com.service_demandes.exception.ServiceIndisponibleException;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import io.grpc.ManagedChannel;
@@ -20,11 +24,15 @@ import org.springframework.stereotype.Component;
 import tn.iit.blood.donstock.v1.ConsulterReservationRequest;
 import tn.iit.blood.donstock.v1.ConsulterReservationResponse;
 import tn.iit.blood.donstock.v1.DonStockServiceGrpc;
+import tn.iit.blood.donstock.v1.MettreAJourSeuilsRequest;
+import tn.iit.blood.donstock.v1.MettreAJourSeuilsResponse;
 import tn.iit.blood.donstock.v1.NiveauStockMessage;
+import tn.iit.blood.donstock.v1.SeuilAlerte;
 import tn.iit.blood.donstock.v1.SuivreNiveauxStockRequest;
 import tn.iit.blood.donstock.v1.VerifierEtReserverRequest;
 import tn.iit.blood.donstock.v1.VerifierEtReserverResponse;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -269,6 +277,48 @@ public class DonStockGrpcClient implements DonStockClient {
             builder.setLieuId(lieuId);
         }
         return builder.build();
+    }
+
+    // -------------------------------------------------------------------------
+    // MettreAJourSeuils (configuration admin, A1)
+    // -------------------------------------------------------------------------
+
+    /**
+     * Met à jour les seuils d'alerte d'un lieu dans service-don-stock.
+     *
+     * @return les niveaux recalculés du lieu, tels que renvoyés par le service
+     */
+    public List<NiveauStockMessage> mettreAJourSeuils(
+            String lieuId, List<SeuilAlerteRequest> seuils) {
+
+        MettreAJourSeuilsRequest.Builder requete = MettreAJourSeuilsRequest.newBuilder()
+                .setLieuId(lieuId);
+        for (SeuilAlerteRequest seuil : seuils) {
+            requete.addSeuils(SeuilAlerte.newBuilder()
+                    .setGroupeSanguin(versProtoGroupeSanguin(
+                            GroupeSanguin.valueOf(seuil.groupeSanguin().toUpperCase())))
+                    .setComposant(versProtoComposant(
+                            Composant.valueOf(seuil.composant().toUpperCase())))
+                    .setSeuilAlerte(seuil.seuilAlerte()));
+        }
+
+        try {
+            MettreAJourSeuilsResponse reponse = blockingStub
+                    .withDeadlineAfter(config.getGrpcDeadlineMs(), TimeUnit.MILLISECONDS)
+                    .mettreAJourSeuils(requete.build());
+            return reponse.getNiveauxList();
+        } catch (StatusRuntimeException ex) {
+            io.grpc.Status.Code code = ex.getStatus().getCode();
+            log.warn("gRPC MettreAJourSeuils échoué : {} — {}", code, ex.getMessage());
+            if (code == io.grpc.Status.Code.NOT_FOUND) {
+                throw new RessourceIntrouvableException("Lieu inconnu : " + lieuId);
+            }
+            if (code == io.grpc.Status.Code.INVALID_ARGUMENT) {
+                throw new RequeteInvalideException(ex.getStatus().getDescription());
+            }
+            throw new ServiceIndisponibleException(
+                    "Don & Stock indisponible : " + code, ex);
+        }
     }
 
     /**

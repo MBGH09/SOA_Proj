@@ -35,6 +35,8 @@ public class StockBridgeServiceMock implements StockBridge {
 
     private final List<EmitterEntry> emitters = new ArrayList<>();
     private final AtomicInteger tick = new AtomicInteger(0);
+    /** Seuils saisis par l'admin pendant la démo, par clé lieu|groupe|composant. */
+    private final Map<String, Integer> seuilsSurcharges = new java.util.concurrent.ConcurrentHashMap<>();
     private final ScheduledExecutorService scheduler =
             Executors.newSingleThreadScheduledExecutor(r -> new Thread(r, "stock-mock-scheduler"));
 
@@ -121,6 +123,36 @@ public class StockBridgeServiceMock implements StockBridge {
         return true;
     }
 
+    @Override
+    public List<Map<String, Object>> mettreAJourSeuils(
+            String lieuId,
+            List<com.service_demandes.dto.SeuilAlerteRequest> seuils) {
+
+        List<Map<String, Object>> existants = obtenirNiveaux(lieuId, null);
+        if (existants.isEmpty()) {
+            throw new com.service_demandes.exception.RessourceIntrouvableException(
+                    "Lieu inconnu : " + lieuId);
+        }
+        for (com.service_demandes.dto.SeuilAlerteRequest seuil : seuils) {
+            String cle = lieuId + "|" + seuil.groupeSanguin().toUpperCase()
+                    + "|" + seuil.composant().toUpperCase();
+            seuilsSurcharges.put(cle, seuil.seuilAlerte());
+        }
+        List<Map<String, Object>> maj = obtenirNiveaux(lieuId, null);
+        synchronized (emitters) {
+            for (Map<String, Object> niveau : maj) {
+                for (EmitterEntry entry : emitters) {
+                    try {
+                        entry.emitter().send(SseEmitter.event().name("niveau").data(niveau));
+                    } catch (IOException ignored) {
+                        // le client sera retiré au prochain keepalive
+                    }
+                }
+            }
+        }
+        return maj;
+    }
+
     private List<Map<String, Object>> donneesFactices() {
         return List.of(
                 niveauFactice("CHU-1",  "O_NEG",  "CGR",        2,  5, "BAS"),
@@ -170,12 +202,28 @@ public class StockBridgeServiceMock implements StockBridge {
 
     private Map<String, Object> niveauFactice(String lieu, String groupe, String composant,
                                                int quantite, int seuilAlerte, String niveau) {
+        Integer surcharge = seuilsSurcharges.get(lieu + "|" + groupe + "|" + composant);
+        if (surcharge != null) {
+            seuilAlerte = surcharge;
+            if (seuilAlerte <= 0) {
+                niveau = "HAUT";
+            } else if (quantite <= seuilAlerte) {
+                niveau = "BAS";
+            } else if (quantite <= 2 * seuilAlerte) {
+                niveau = "MOYEN";
+            } else {
+                niveau = "HAUT";
+            }
+        }
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("lieuId",        lieu);
         map.put("lieuNom",       "Mock " + lieu);
         map.put("groupeSanguin", groupe);
         map.put("composant",     composant);
         map.put("quantite",      quantite);
+        map.put("reserve",       0);
+        map.put("enTransit",     0);
+        map.put("enQualification", 0);
         map.put("seuilAlerte",   seuilAlerte);
         map.put("niveau",        niveau);
         map.put("timestamp",     Instant.now().toString());

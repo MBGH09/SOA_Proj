@@ -25,8 +25,10 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /**
@@ -633,6 +635,94 @@ public class DonStockGrpcService extends DonStockServiceGrpc.DonStockServiceImpl
             }
         }
         log.info("Sent initial snapshot of {} rows to new subscriber", snapshot.size());
+    }
+
+    // =================================================================
+    // A1 — MettreAJourSeuils (admin alert thresholds)
+    // =================================================================
+
+    @Override
+    public void mettreAJourSeuils(MettreAJourSeuilsRequest request,
+                                  StreamObserver<MettreAJourSeuilsResponse> responseObserver) {
+        String lieuId = request.getLieuId();
+        if (lieuId == null || lieuId.isBlank()) {
+            responseObserver.onError(Status.INVALID_ARGUMENT
+                    .withDescription("lieu_id is required").asRuntimeException());
+            return;
+        }
+        if (request.getSeuilsCount() == 0) {
+            responseObserver.onError(Status.INVALID_ARGUMENT
+                    .withDescription("at least one threshold is required").asRuntimeException());
+            return;
+        }
+        if (lieuRepo.findById(lieuId).isEmpty()) {
+            responseObserver.onError(Status.NOT_FOUND
+                    .withDescription("unknown lieu_id: " + lieuId).asRuntimeException());
+            return;
+        }
+
+        // Reject the whole request before touching a row, so a malformed pair
+        // never half-applies (R18 stays a single effect per call).
+        Set<String> seen = new HashSet<>();
+        for (SeuilAlerte seuil : request.getSeuilsList()) {
+            String groupe = seuil.getGroupeSanguin().name();
+            String composant = seuil.getComposant().name();
+            if (seuil.getGroupeSanguin().getNumber() == 0
+                    || seuil.getComposant().getNumber() == 0) {
+                responseObserver.onError(Status.INVALID_ARGUMENT
+                        .withDescription("groupe_sanguin and composant are required")
+                        .asRuntimeException());
+                return;
+            }
+            if (seuil.getSeuilAlerte() < 0) {
+                responseObserver.onError(Status.INVALID_ARGUMENT
+                        .withDescription("seuil_alerte must be >= 0").asRuntimeException());
+                return;
+            }
+            String key = groupe + "|" + composant;
+            if (!seen.add(key)) {
+                responseObserver.onError(Status.INVALID_ARGUMENT
+                        .withDescription("duplicate threshold for " + key)
+                        .asRuntimeException());
+                return;
+            }
+        }
+
+        try {
+            List<StockNiveau> updated = inTransaction(() -> {
+                List<StockNiveau> rows = new ArrayList<>();
+                for (SeuilAlerte seuil : request.getSeuilsList()) {
+                    Optional<StockNiveau> existing = stockRepo.findByKeyForUpdate(
+                            lieuId,
+                            seuil.getGroupeSanguin().name(),
+                            seuil.getComposant().name());
+                    if (existing.isEmpty()) {
+                        continue;
+                    }
+                    StockNiveau row = existing.get();
+                    row.setSeuilAlerte(seuil.getSeuilAlerte());
+                    rows.add(stockRepo.save(row));
+                }
+                return rows;
+            });
+
+            if (!updated.isEmpty()) {
+                publishStockChange(updated);
+            }
+
+            Lieu lieu = lieuRepo.findById(lieuId).orElse(null);
+            MettreAJourSeuilsResponse.Builder builder =
+                    MettreAJourSeuilsResponse.newBuilder().setLieuId(lieuId);
+            for (StockNiveau row : stockRepo.findByLieuId(lieuId)) {
+                builder.addNiveaux(StockNiveauMapper.toProto(row, lieu));
+            }
+            responseObserver.onNext(builder.build());
+            responseObserver.onCompleted();
+        } catch (Exception e) {
+            log.error("Failed to update thresholds for lieu {}: {}", lieuId, e.getMessage(), e);
+            responseObserver.onError(Status.INTERNAL
+                    .withDescription(e.getMessage()).asRuntimeException());
+        }
     }
 
     // =================================================================

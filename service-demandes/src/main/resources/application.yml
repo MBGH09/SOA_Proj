@@ -83,6 +83,10 @@ resilience4j:
           - com.service_demandes.client.DonneursClient$DonneursIndisponibleException
           - java.net.ConnectException
           - java.util.concurrent.TimeoutException
+        # Un certificat invalide est une erreur métier (400), pas une panne :
+        # il ne doit pas ouvrir le disjoncteur.
+        ignore-exceptions:
+          - com.service_demandes.client.DonneursClient$CertificatInvalideException
 
 # ─────────────────────────────────────────────────────────────
 # Actuator

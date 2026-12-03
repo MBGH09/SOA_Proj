@@ -252,6 +252,36 @@ public class StockBridgeService implements StockBridge {
     }
 
     // -------------------------------------------------------------------------
+    // REST — écriture des seuils (PUT /api/v1/stock/lieux/{lieuId}/seuils)
+    // -------------------------------------------------------------------------
+
+    @Override
+    public List<Map<String, Object>> mettreAJourSeuils(
+            String lieuId,
+            List<com.service_demandes.dto.SeuilAlerteRequest> seuils) {
+
+        if (lieuId == null || lieuId.isBlank() || seuils == null || seuils.isEmpty()) {
+            throw new com.service_demandes.exception.RequeteInvalideException(
+                    "lieuId et au moins un seuil sont obligatoires");
+        }
+
+        List<NiveauStockMessage> recalcules =
+                grpcClient.mettreAJourSeuils(lieuId, seuils);
+
+        Instant maintenant = Instant.now();
+        synchronized (emitters) {
+            for (NiveauStockMessage msg : recalcules) {
+                cache.put(cle(msg), new CachedMessage(msg, maintenant));
+                diffuserAuxClientsInternal(msg, maintenant);
+            }
+        }
+
+        return recalcules.stream()
+                .map(msg -> niveauStockVersMap(msg, maintenant))
+                .toList();
+    }
+
+    // -------------------------------------------------------------------------
     // Helpers privés
     // -------------------------------------------------------------------------
 
@@ -334,6 +364,9 @@ public class StockBridgeService implements StockBridge {
         map.put("groupeSanguin", msg.getGroupeSanguin().name());
         map.put("composant",     msg.getComposant().name());
         map.put("quantite",      msg.getDisponible());
+        map.put("reserve",       msg.getReserve());
+        map.put("enTransit",     msg.getEnTransit());
+        map.put("enQualification", msg.getEnQualification());
         map.put("seuilAlerte",   msg.getSeuilAlerte());
         map.put("niveau",        msg.getNiveau().name());
         map.put("timestamp",     timestamp.toString());

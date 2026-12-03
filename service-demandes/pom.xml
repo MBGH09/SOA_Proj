@@ -20,11 +20,29 @@
     <properties>
         <java.version>21</java.version>
         <springdoc.version>3.0.0</springdoc.version>
-        <grpc.version>1.73.0</grpc.version>
+        <grpc.version>1.65.1</grpc.version>
+        <!-- Code generator kept on the version whose native binary is cached. -->
+        <grpc-codegen.version>1.65.1</grpc-codegen.version>
         <protobuf.version>4.31.1</protobuf.version>
         <!-- Resilience4j -->
         <resilience4j.version>2.4.0</resilience4j.version>
     </properties>
+
+    <dependencyManagement>
+        <dependencies>
+            <!-- Boot's BOM manages grpc-core/api independently of our direct
+                 grpc-netty/stub/inprocess artifacts; align every io.grpc module
+                 on the same version (otherwise InProcessServerBuilder fails at
+                 runtime with AbstractMethodError). -->
+            <dependency>
+                <groupId>io.grpc</groupId>
+                <artifactId>grpc-bom</artifactId>
+                <version>${grpc.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
 
     <dependencies>
         <!-- ===== Web ===== -->
@@ -134,12 +152,6 @@
             <scope>test</scope>
         </dependency>
         <dependency>
-            <groupId>io.grpc</groupId>
-            <artifactId>grpc-inprocess</artifactId>
-            <version>${grpc.version}</version>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
             <groupId>com.h2database</groupId>
             <artifactId>h2</artifactId>
             <scope>test</scope>
@@ -177,7 +189,7 @@
                 <configuration>
                     <protocArtifact>com.google.protobuf:protoc:${protobuf.version}:exe:${os.detected.classifier}</protocArtifact>
                     <pluginId>grpc-java</pluginId>
-                    <pluginArtifact>io.grpc:protoc-gen-grpc-java:${grpc.version}:exe:${os.detected.classifier}</pluginArtifact>
+                    <pluginArtifact>io.grpc:protoc-gen-grpc-java:${grpc-codegen.version}:exe:${os.detected.classifier}</pluginArtifact>
                     <!-- Le contexte Docker est la racine du dépôt ; en local les proto sont dans ../contracts -->
                     <protoSourceRoot>${project.basedir}/../contracts/proto</protoSourceRoot>
                 </configuration>

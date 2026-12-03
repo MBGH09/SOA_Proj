@@ -29,6 +29,18 @@ public interface StockBridge {
      */
     List<Map<String, Object>> obtenirNiveaux(String lieuId, String groupeSanguin);
 
+    /**
+     * Met à jour les seuils d'alerte d'un lieu (A1).
+     *
+     * @param lieuId identifiant du lieu
+     * @param seuils nouveaux seuils (groupe, composant, valeur)
+     * @return les niveaux recalculés du lieu
+     * @throws com.service_demandes.exception.RessourceIntrouvableException si le lieu est inconnu
+     * @throws com.service_demandes.exception.ServiceIndisponibleException si le service est indisponible
+     */
+    List<Map<String, Object>> mettreAJourSeuils(
+            String lieuId, List<com.service_demandes.dto.SeuilAlerteRequest> seuils);
+
     /** Indique si le bridge est opérationnel (stream connecté ou cache non vide). */
     boolean estConnecte();
 }

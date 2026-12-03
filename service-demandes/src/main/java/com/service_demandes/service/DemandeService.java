@@ -230,7 +230,7 @@ public class DemandeService {
     public Demande lire(UUID demandeId) {
         return demandeRepository.findById(demandeId)
                 .orElseThrow(() -> new RessourceIntrouvableException(
-                        "Demande introuvable : " + demandeId));
+                        "Demande introuvable"));
     }
 
     // -------------------------------------------------------------------------

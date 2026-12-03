@@ -22,6 +22,7 @@ import tn.iit.blood.donstock.v1.*;
 import tn.iit.blood.service_don_stock.grpc.DonStockGrpcService;
 import tn.iit.blood.service_don_stock.grpc.StockNiveauMapper;
 import tn.iit.blood.service_don_stock.grpc.StockStreamRegistry;
+import tn.iit.blood.service_don_stock.event.StockChangeEvent;
 import tn.iit.blood.service_don_stock.model.*;
 import tn.iit.blood.service_don_stock.repository.*;
 import tn.iit.blood.service_don_stock.scheduler.RetryConfirmerJob;
@@ -959,6 +960,97 @@ class DonStockGrpcServiceTest {
         assertThat(errors).isEmpty();
         verify(stockRepo, times(1)).findByKeyForUpdate("lieu-chu-hbs", "A_POS", "CGR");
         assertThat(stock.getDisponible()).isEqualTo(19);
+    }
+
+    // ================================================================
+    // A1 — MettreAJourSeuils
+    // ================================================================
+
+    @Test
+    void mettreAJourSeuils_updatesThresholdAndReturnsRecalculatedLevels() {
+        Lieu l = lieu("lieu-chu-hbs", true);
+        StockNiveau row = stock("lieu-chu-hbs", "A_POS", "CGR", 15, 10);
+        when(lieuRepo.findById("lieu-chu-hbs")).thenReturn(Optional.of(l));
+        when(stockRepo.findByKeyForUpdate("lieu-chu-hbs", "A_POS", "CGR"))
+                .thenReturn(Optional.of(row));
+        when(stockRepo.save(row)).thenReturn(row);
+        when(stockRepo.findByLieuId("lieu-chu-hbs")).thenReturn(List.of(row));
+
+        @SuppressWarnings("unchecked")
+        StreamObserver<MettreAJourSeuilsResponse> obs = mock(StreamObserver.class);
+
+        service.mettreAJourSeuils(MettreAJourSeuilsRequest.newBuilder()
+                .setLieuId("lieu-chu-hbs")
+                .addSeuils(SeuilAlerte.newBuilder()
+                        .setGroupeSanguin(GroupeSanguin.A_POS)
+                        .setComposant(Composant.CGR)
+                        .setSeuilAlerte(3))
+                .build(), obs);
+
+        assertThat(row.getSeuilAlerte()).isEqualTo(3);
+        ArgumentCaptor<MettreAJourSeuilsResponse> cap =
+                ArgumentCaptor.forClass(MettreAJourSeuilsResponse.class);
+        verify(obs).onNext(cap.capture());
+        verify(obs).onCompleted();
+        assertThat(cap.getValue().getLieuId()).isEqualTo("lieu-chu-hbs");
+        assertThat(cap.getValue().getNiveaux(0).getNiveau()).isEqualTo(Niveau.HAUT);
+        assertThat(cap.getValue().getNiveaux(0).getSeuilAlerte()).isEqualTo(3);
+        verify(eventPublisher).publishEvent(any(StockChangeEvent.class));
+    }
+
+    @Test
+    void mettreAJourSeuils_unknownLieu_notFound() {
+        when(lieuRepo.findById("lieu-inconnu")).thenReturn(Optional.empty());
+
+        @SuppressWarnings("unchecked")
+        StreamObserver<MettreAJourSeuilsResponse> obs = mock(StreamObserver.class);
+
+        service.mettreAJourSeuils(MettreAJourSeuilsRequest.newBuilder()
+                .setLieuId("lieu-inconnu")
+                .addSeuils(SeuilAlerte.newBuilder()
+                        .setGroupeSanguin(GroupeSanguin.A_POS)
+                        .setComposant(Composant.CGR)
+                        .setSeuilAlerte(3))
+                .build(), obs);
+
+        ArgumentCaptor<StatusRuntimeException> cap =
+                ArgumentCaptor.forClass(StatusRuntimeException.class);
+        verify(obs).onError(cap.capture());
+        assertThat(cap.getValue().getStatus().getCode()).isEqualTo(Status.Code.NOT_FOUND);
+        verify(stockRepo, never()).save(any(StockNiveau.class));
+    }
+
+    @Test
+    void mettreAJourSeuils_negativeThreshold_invalidArgument() {
+        when(lieuRepo.findById("lieu-chu-hbs")).thenReturn(Optional.of(lieu("lieu-chu-hbs", true)));
+
+        @SuppressWarnings("unchecked")
+        StreamObserver<MettreAJourSeuilsResponse> obs = mock(StreamObserver.class);
+
+        service.mettreAJourSeuils(MettreAJourSeuilsRequest.newBuilder()
+                .setLieuId("lieu-chu-hbs")
+                .addSeuils(SeuilAlerte.newBuilder()
+                        .setGroupeSanguin(GroupeSanguin.A_POS)
+                        .setComposant(Composant.CGR)
+                        .setSeuilAlerte(-1))
+                .build(), obs);
+
+        ArgumentCaptor<StatusRuntimeException> cap =
+                ArgumentCaptor.forClass(StatusRuntimeException.class);
+        verify(obs).onError(cap.capture());
+        assertThat(cap.getValue().getStatus().getCode()).isEqualTo(Status.Code.INVALID_ARGUMENT);
+        verify(stockRepo, never()).findByKeyForUpdate(anyString(), anyString(), anyString());
+    }
+
+    @Test
+    void stockNiveauMapper_sendsEnQualification() {
+        StockNiveau s = stock("lieu-chu-hbs", "A_POS", "CGR", 15, 10);
+        s.setEnQualification(4);
+
+        NiveauStockMessage msg = StockNiveauMapper.toProto(s, lieu("lieu-chu-hbs", true));
+
+        assertThat(msg.getEnQualification()).isEqualTo(4);
+        assertThat(msg.getDisponible()).isEqualTo(15);
     }
 
     // ================================================================

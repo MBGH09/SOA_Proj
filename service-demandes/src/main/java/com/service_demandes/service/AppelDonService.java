@@ -60,7 +60,23 @@ public class AppelDonService {
                         demandeEnPenurie.getGroupeSanguin(),
                         demandeEnPenurie.getComposant(),
                         StatutAppelDon.OUVERT)
+                .map(appel -> rattacherDemande(appel, demandeEnPenurie))
                 .orElseGet(() -> creerNouvelAppel(demandeEnPenurie));
+    }
+
+    /**
+     * Un appel ouvert peut être réutilisé par plusieurs demandes en pénurie
+     * (R16 : un seul appel par groupe + composant). Il est rattaché à la
+     * dernière demande qui l'a déclenché, pour garder une trace exploitable.
+     */
+    private AppelDon rattacherDemande(AppelDon appel, Demande demandeEnPenurie) {
+        if (appel.getDemande() != null
+                && appel.getDemande().getId() != null
+                && appel.getDemande().getId().equals(demandeEnPenurie.getId())) {
+            return appel;
+        }
+        appel.setDemande(demandeEnPenurie);
+        return appelDonRepository.save(appel);
     }
 
     private AppelDon creerNouvelAppel(Demande demandeEnPenurie) {

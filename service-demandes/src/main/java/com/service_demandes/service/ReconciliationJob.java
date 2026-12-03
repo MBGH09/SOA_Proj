@@ -11,7 +11,6 @@ import com.service_demandes.entity.StatutDemande;
 import com.service_demandes.repository.DemandeRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -68,11 +67,10 @@ public class ReconciliationJob {
     }
 
     /**
-     * Exécuté à intervalle fixe défini par {@code demandes.retry-jobs-interval-sec}.
-     * {@code fixedDelayString} relit la propriété à chaque démarrage du contexte Spring ;
-     * la valeur en ms est {@code RETRY_JOBS_INTERVAL_SEC * 1000}.
+     * Exécuté à intervalle fixe défini par {@code demandes.retry-jobs-interval-sec}
+     * (voir {@link ReconciliationScheduler}). Peut aussi être appelé manuellement
+     * par les tests et l'endpoint d'administration.
      */
-    @Scheduled(fixedDelayString = "#{${demandes.retry-jobs-interval-sec:60} * 1000L}")
     public void reconcilier() {
         reconcilierDemandes();
         verifierAppelsPublics();
@@ -270,9 +268,10 @@ public class ReconciliationJob {
                 demandes.save(d);
                 log.info("Demande {} passée en SATISFAITE par le job de réconciliation", d.getId());
 
-                // Fermer les appels publics ouverts pour ce groupe + composant si le stock est revenu
-                // La fermeture n'a lieu que si le check réussit (stock suffisant ET frais)
-                fermerAppelsSiStockSuffisant(d.getGroupeSanguin(), d.getComposant());
+                // Une livraison prouve que la combinaison est approvisionnée :
+                // les appels publics ouverts pour ce groupe + composant sont clos.
+                appelDonService.fermerTousLesAppelsOuvertsPour(
+                        d.getGroupeSanguin(), d.getComposant());
             });
             return null;
         });

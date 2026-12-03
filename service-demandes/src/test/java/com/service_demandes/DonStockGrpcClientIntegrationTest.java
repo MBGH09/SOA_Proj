@@ -12,8 +12,8 @@ import com.service_demandes.entity.Urgence;
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
 import io.grpc.Status;
-import io.grpc.inprocess.InProcessChannelBuilder;
-import io.grpc.inprocess.InProcessServerBuilder;
+import io.grpc.netty.shaded.io.grpc.netty.NettyChannelBuilder;
+import io.grpc.netty.shaded.io.grpc.netty.NettyServerBuilder;
 import io.grpc.stub.StreamObserver;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -42,11 +42,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * In-process checks for the Don &amp; Stock gRPC client.
+ * Integration checks for the Don &amp; Stock gRPC client over a real local
+ * Netty server (ephemeral port).
  */
 class DonStockGrpcClientIntegrationTest {
-
-    private static final String SERVER_NAME = "test-don-stock";
 
     private Server fakeServer;
     private ManagedChannel channel;
@@ -123,20 +122,19 @@ class DonStockGrpcClientIntegrationTest {
 
     @BeforeEach
     void demarrer() throws IOException {
-        fakeServer = InProcessServerBuilder
-                .forName(SERVER_NAME)
-                .directExecutor()
+        fakeServer = NettyServerBuilder
+                .forPort(0)
                 .addService(fakeService)
                 .build()
                 .start();
 
-        channel = InProcessChannelBuilder
-                .forName(SERVER_NAME)
-                .directExecutor()
+        channel = NettyChannelBuilder
+                .forAddress("localhost", fakeServer.getPort())
+                .usePlaintext()
                 .build();
 
         DemandesRulesProperties props = new DemandesRulesProperties();
-        props.setDonStockGrpcTarget(SERVER_NAME);
+        props.setDonStockGrpcTarget("localhost:" + fakeServer.getPort());
         props.setGrpcDeadlineMs(2000);
 
         client = new DonStockGrpcClient(props);

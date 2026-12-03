@@ -26,10 +26,10 @@ public final class StockNiveauMapper {
                 .setDisponible(s.getDisponible())
                 .setReserve(s.getReserve())
                 .setEnTransit(s.getEnTransit())
+                .setEnQualification(s.getEnQualification())
                 .setNiveau(computeNiveau(s))
                 .setSeuilAlerte(s.getSeuilAlerte())
                 .setQuantite(s.getDisponible())
-                .setSeuilAlerte(s.getSeuilAlerte())
                 .setTimestamp(Instant.now().toString())
                 .build();
     }
