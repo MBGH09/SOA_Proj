@@ -397,7 +397,12 @@ public class DonService {
 
                 Don don = getDon(id);
 
-                if (don.getEtape() != EtapeDonType.ACCUEIL) {
+                // The interview follows reception: a visit opened directly at
+                // ACCUEIL (legacy POST /dons) or completed at reception
+                // (POST /dons/{id}/reception, now ENTRETIEN_MEDICAL) may both
+                // receive the medical decision.
+                if (don.getEtape() != EtapeDonType.ACCUEIL
+                                && don.getEtape() != EtapeDonType.ENTRETIEN_MEDICAL) {
 
                         throw new ResponseStatusException(
                                         HttpStatus.CONFLICT,
