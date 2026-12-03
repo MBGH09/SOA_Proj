@@ -228,6 +228,12 @@ public class ReconciliationJob {
             return;
         }
 
+        if (resultat == null) {
+            log.warn("VerifierEtReserver a renvoyé null pour la demande {} — réessai plus tard",
+                    demande.getId());
+            return;
+        }
+
         transaction.execute(ignoree -> {
             demandeService.appliquerResultatReservation(demande.getId(), resultat);
             return null;

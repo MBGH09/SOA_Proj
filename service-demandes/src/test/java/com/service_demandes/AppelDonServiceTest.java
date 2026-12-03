@@ -58,6 +58,12 @@ class AppelDonServiceTest {
     @MockitoBean
     DonStockClient donStockClient;
 
+    @BeforeEach
+    void nettoyer() {
+        appelDonRepository.deleteAll();
+        demandeRepository.deleteAll();
+    }
+
     // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------

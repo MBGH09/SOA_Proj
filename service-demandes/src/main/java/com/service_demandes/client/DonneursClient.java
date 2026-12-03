@@ -3,18 +3,14 @@ package com.service_demandes.client;
 import com.service_demandes.config.DemandesRulesProperties;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.context.annotation.Profile;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
 import java.net.http.HttpClient;
-import java.time.Duration;
-import org.slf4j.LoggerFactory;
-import org.springframework.http.HttpStatusCode;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
-import org.springframework.stereotype.Component;
-import org.springframework.web.client.RestClient;
-
 import java.time.Duration;
 
 /**
@@ -27,6 +23,7 @@ import java.time.Duration;
  * </ul>
  */
 @Component
+@Profile("!test")
 public class DonneursClient {
 
     private static final Logger log = LoggerFactory.getLogger(DonneursClient.class);

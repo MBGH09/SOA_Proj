@@ -17,6 +17,7 @@ import com.service_demandes.repository.AppelDonRepository;
 import com.service_demandes.repository.DemandeRepository;
 import com.service_demandes.service.ReconciliationJob;
 import com.service_demandes.support.DonStockClientAvecDisjoncteur;
+import com.service_demandes.support.StockBridgeTestStub;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -57,6 +58,7 @@ class ReconciliationJobTest {
     @Autowired DemandeRepository demandeRepository;
     @Autowired AppelDonRepository appelDonRepository;
     @Autowired DonStockClientAvecDisjoncteur clientDonStock;
+    @Autowired StockBridgeTestStub stockBridge;
     @Autowired CircuitBreakerRegistry registreDisjoncteurs;
 
     @MockitoBean DonneursClient donneursClient;
@@ -68,6 +70,7 @@ class ReconciliationJobTest {
     @BeforeEach
     void reinitialiserDisjoncteur() {
         registreDisjoncteurs.circuitBreaker("donStock").reset();
+        stockBridge.reinitialiser();
     }
 
     // -------------------------------------------------------------------------
@@ -158,6 +161,7 @@ class ReconciliationJobTest {
     void livree_passe_demande_SATISFAITE_et_ferme_les_appels_ouverts() {
         GroupeSanguin groupe = GroupeSanguin.B_NEG;
         Demande demande = persisterDemande("H-REC-LIVREE", StatutDemande.APPROVISIONNEMENT_EN_COURS, groupe);
+        stockBridge.simulerStockSuffisant();
 
         // Créer un appel public ouvert pour ce groupe + composant
         AppelDon appelOuvert = appelDonRepository.save(AppelDon.builder()

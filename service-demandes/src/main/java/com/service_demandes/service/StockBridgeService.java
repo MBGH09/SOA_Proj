@@ -44,7 +44,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * et le stock est lu via un stub séparé.</p>
  */
 @Service
-@Profile("!mock")
+@Profile("!mock & !test")
 public class StockBridgeService implements StockBridge {
 
     private static final Logger log = LoggerFactory.getLogger(StockBridgeService.class);

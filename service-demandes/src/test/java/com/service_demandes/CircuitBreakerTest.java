@@ -1,8 +1,6 @@
 package com.service_demandes;
 
 import com.service_demandes.client.DonStockIndisponibleException;
-import com.service_demandes.client.DonneursClient;
-import com.service_demandes.client.DonneursClient.DonneursIndisponibleException;
 import com.service_demandes.client.ReservationResultat;
 import com.service_demandes.client.StatutReservation;
 import com.service_demandes.dto.CreateCompensationRequest;
@@ -16,6 +14,7 @@ import com.service_demandes.repository.DemandeRepository;
 import com.service_demandes.service.CompensationService;
 import com.service_demandes.service.DemandeService;
 import com.service_demandes.support.DonStockClientAvecDisjoncteur;
+import com.service_demandes.support.DonneursClientTestDouble;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import org.junit.jupiter.api.BeforeEach;
@@ -23,15 +22,12 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.time.Instant;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.doThrow;
 
 /**
  * Vérifie que les deux disjoncteurs Resilience4j se comportent conformément
@@ -57,9 +53,8 @@ class CircuitBreakerTest {
     @Autowired CompensationService compensationService;
     @Autowired DemandeRepository demandeRepository;
     @Autowired DonStockClientAvecDisjoncteur clientDonStock;
+    @Autowired DonneursClientTestDouble clientDonneurs;
     @Autowired CircuitBreakerRegistry registreDisjoncteurs;
-
-    @MockitoBean DonneursClient donneursClient;
 
     // -------------------------------------------------------------------------
     // Remise à zéro du disjoncteur avant chaque test
@@ -69,6 +64,7 @@ class CircuitBreakerTest {
     void reinitialiserDisjoncteurs() {
         registreDisjoncteurs.circuitBreaker("donStock").reset();
         registreDisjoncteurs.circuitBreaker("donneurs").reset();
+        clientDonneurs.simulerIndisponible();
     }
 
     // -------------------------------------------------------------------------
@@ -188,8 +184,7 @@ class CircuitBreakerTest {
 
     @Test
     void cinqEchecsVersServiceDonneurs_ouvrentLeDisjoncteurDonneurs() {
-        doThrow(new DonneursIndisponibleException("timeout", new RuntimeException()))
-                .when(donneursClient).verifierCertificat(anyString());
+        clientDonneurs.simulerIndisponible();
 
         Demande demande = persisterDemande("H-CB-DONNEURS");
         CircuitBreaker disjoncteur = registreDisjoncteurs.circuitBreaker("donneurs");
@@ -210,8 +205,7 @@ class CircuitBreakerTest {
 
     @Test
     void sixiemeAppelVersServiceDonneurs_estRejeteSansAppelReseau_quandDisjoncteurOuvert() {
-        doThrow(new DonneursIndisponibleException("timeout", new RuntimeException()))
-                .when(donneursClient).verifierCertificat(anyString());
+        clientDonneurs.simulerIndisponible();
 
         Demande demande = persisterDemande("H-CB-DONNEURS-6E");
 

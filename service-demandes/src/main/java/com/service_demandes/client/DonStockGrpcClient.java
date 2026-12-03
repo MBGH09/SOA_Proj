@@ -40,7 +40,7 @@ import java.util.function.Consumer;
  * et le job de réconciliation la reprend plus tard.</p>
  */
 @Component
-@Profile("!mock")
+@Profile("!mock & !test")
 public class DonStockGrpcClient implements DonStockClient {
 
     private static final Logger log = LoggerFactory.getLogger(DonStockGrpcClient.class);

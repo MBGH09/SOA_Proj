@@ -78,7 +78,7 @@ class DemandeLectureModificationTest {
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.status").value(404))
                 .andExpect(jsonPath("$.error").value("Not Found"))
-                .andExpect(jsonPath("$.message").value("Demande introuvable"))
+                .andExpect(jsonPath("$.message").value("Demande introuvable : " + inconnu))
                 .andExpect(jsonPath("$.path").value("/api/v1/demandes/" + inconnu))
                 .andExpect(jsonPath("$.timestamp").isNotEmpty());
     }
