@@ -150,6 +150,7 @@ public class SecurityConfiguration {
                         // =====================================================
                         .pathMatchers(HttpMethod.GET,
                                 "/api/v1/centres",
+                                "/api/v1/centres/*",
                                 "/api/v1/centres/*/creneaux",
                                 "/api/v1/appels",
                                 "/api/v1/certificats/*").permitAll()
@@ -164,10 +165,15 @@ public class SecurityConfiguration {
                         // =====================================================
                         .pathMatchers(HttpMethod.GET, "/api/v1/dons/*/certificat")
                         .hasAnyRole(UserRoles.DONOR, UserRoles.STAFF_CENTRE, UserRoles.ADMIN)
+                        // Le donneur lit la liste pour retrouver ses dons et ses certificats;
+                        // le service Donneurs applique la propriete (gap 7 differe).
+                        .pathMatchers(HttpMethod.GET, "/api/v1/dons")
+                        .hasAnyRole(UserRoles.DONOR, UserRoles.STAFF_CENTRE, UserRoles.ADMIN)
                         .pathMatchers(HttpMethod.GET, "/api/v1/dons/**")
                         .hasAnyRole(UserRoles.STAFF_CENTRE, UserRoles.ADMIN)
                         .pathMatchers(HttpMethod.POST,
                                 "/api/v1/dons",
+                                "/api/v1/dons/*/reception",
                                 "/api/v1/dons/*/entretien",
                                 "/api/v1/dons/*/prelevement",
                                 "/api/v1/dons/*/repos")
@@ -181,6 +187,8 @@ public class SecurityConfiguration {
                         .pathMatchers(HttpMethod.POST, "/api/v1/donneurs/*/ajournements")
                         .hasAnyRole(UserRoles.STAFF_CENTRE, UserRoles.ADMIN)
                         .pathMatchers(HttpMethod.POST, "/api/v1/centres/*/creneaux")
+                        .hasAnyRole(UserRoles.STAFF_CENTRE, UserRoles.ADMIN)
+                        .pathMatchers(HttpMethod.POST, "/api/v1/rendez-vous/*/absence")
                         .hasAnyRole(UserRoles.STAFF_CENTRE, UserRoles.ADMIN)
 
                         // =====================================================
@@ -207,8 +215,11 @@ public class SecurityConfiguration {
                         .hasAnyRole(UserRoles.HOPITAL, UserRoles.ADMIN)
 
                         // =====================================================
-                        // Stock : HOPITAL, STAFF_CENTRE, ADMIN.
+                        // Stock : lecture HOPITAL, STAFF_CENTRE, ADMIN ;
+                        // seuils en ecriture ADMIN uniquement (A1).
                         // =====================================================
+                        .pathMatchers(HttpMethod.PUT, "/api/v1/stock/lieux/*/seuils")
+                        .hasAnyRole(UserRoles.ADMIN)
                         .pathMatchers(HttpMethod.GET, "/api/v1/stock/**")
                         .hasAnyRole(UserRoles.HOPITAL, UserRoles.STAFF_CENTRE, UserRoles.ADMIN)
 

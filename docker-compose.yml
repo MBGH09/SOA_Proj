@@ -242,6 +242,7 @@ services:
       args:
         USE_MOCKS: ${USE_MOCKS:-false}
         API_BASE_URL: ${API_BASE_URL:-http://localhost:8080}
+        LIVE_FEATURES: ${LIVE_FEATURES:-donors,appointments,visits,deferrals,certificates,requests,appeals,stock}
         HOSPITAL_ID: ${HOSPITAL_ID:-HOP-SFX-01}
         HOSPITAL_NAME: ${HOSPITAL_NAME:-CHU Habib Bourguiba Sfax}
         CENTRE_ID: ${CENTRE_ID:-1}

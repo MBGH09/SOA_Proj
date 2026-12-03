@@ -97,6 +97,12 @@ service DonStockService {
   // Errors: INVALID_ARGUMENT (malformed filters).
   rpc SuivreNiveauxStock (SuivreNiveauxStockRequest)
       returns (stream NiveauStockMessage);
+
+  // Updates the alert thresholds of one place (admin settings, A1).
+  // Errors: INVALID_ARGUMENT (negative threshold, unknown group/component),
+  //         NOT_FOUND (unknown lieu_id).
+  rpc MettreAJourSeuils (MettreAJourSeuilsRequest)
+      returns (MettreAJourSeuilsResponse);
 }
 
 // =============================================================
@@ -253,4 +259,32 @@ message NiveauStockMessage {
 
   // ISO-8601 instant at which this level was computed.
   string        timestamp     = 11;
+
+  // Pouches collected but not yet qualified.
+  int32         en_qualification = 12;
+}
+
+// =============================================================
+// Messages – MettreAJourSeuils
+// =============================================================
+
+message SeuilAlerte {
+  GroupeSanguin groupe_sanguin = 1;
+  Composant     composant      = 2;
+  int32         seuil_alerte   = 3;
+}
+
+message MettreAJourSeuilsRequest {
+  // The place whose thresholds change.
+  string lieu_id = 1;
+
+  // The new thresholds; each pair (groupe, composant) appears at most once.
+  repeated SeuilAlerte seuils = 2;
+}
+
+message MettreAJourSeuilsResponse {
+  string lieu_id = 1;
+
+  // Recalculated levels for the place after the update.
+  repeated NiveauStockMessage niveaux = 2;
 }
