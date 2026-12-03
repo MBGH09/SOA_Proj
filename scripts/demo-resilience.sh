@@ -38,9 +38,9 @@ echo "Each HTTP create currently receives its own id. gRPC idempotency uses the 
 post_demande
 post_demande
 if command -v grpcurl >/dev/null 2>&1; then
-  grpcurl -plaintext -d '{"demande_id":"demo-same-id","lieu_id":"HOP-SFX-01","groupe_sanguin":"O_NEG","composant":"CGR","quantite":1,"urgence":"HAUTE"}' \
+  grpcurl -plaintext -d '{"demande_id":"demo-same-id","lieu_id":"lieu-chu-hbs","groupe_sanguin":"O_NEG","composant":"CGR","quantite":1,"urgence":"HAUTE"}' \
     "localhost:${GRPC_PORT:-9090}" donstock.v1.DonStockService/VerifierEtReserver || true
-  grpcurl -plaintext -d '{"demande_id":"demo-same-id","lieu_id":"HOP-SFX-01","groupe_sanguin":"O_NEG","composant":"CGR","quantite":1,"urgence":"HAUTE"}' \
+  grpcurl -plaintext -d '{"demande_id":"demo-same-id","lieu_id":"lieu-chu-hbs","groupe_sanguin":"O_NEG","composant":"CGR","quantite":1,"urgence":"HAUTE"}' \
     "localhost:${GRPC_PORT:-9090}" donstock.v1.DonStockService/VerifierEtReserver || true
 else
   echo "grpcurl is not installed. Repeat VerifierEtReserver with demande_id demo-same-id once the RPC is implemented."

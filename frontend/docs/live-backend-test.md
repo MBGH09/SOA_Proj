@@ -53,6 +53,15 @@ The stock SSE stream (`GET /api/v1/stock/niveaux/flux`) is routed and
 implemented, but the screen polls `GET /stock/niveaux`: a browser `EventSource`
 cannot send the bearer token.
 
+Two id mappings matter for the demo:
+
+- `HOSPITAL_ID` must be a Don & Stock **place id**, not `HOP-SFX-01`. The
+  default is `lieu-chu-hbs` (CHU Habib Bourguiba Sfax); the Demandes service
+  forwards it to `VerifierEtReserver`.
+- `CENTRES_STOCK_MAPPING` maps Donneurs centre ids to those places
+  (`3:lieu-chu-hbs` for CHU Habib Bourguiba). Without it a collection is kept
+  `A_SYNCHRONISER` and its certificate `A_EMETTRE`.
+
 The app decides live vs fixtures per feature, not with one global switch:
 
 ```
@@ -164,6 +173,7 @@ cd D:\Study\p\SOA_Proj\frontend
 flutter pub get
 flutter run -d chrome --web-port=3000 `
   --dart-define=USE_MOCKS=false `
+  --dart-define=HOSPITAL_ID=lieu-chu-hbs `
   --dart-define=API_BASE_URL=http://localhost:8080
 ```
 
@@ -196,7 +206,9 @@ demo). The role switcher is replaced by **Sign out**.
 3. Sign in as `staff`; open **Today** (`/centre/today`). The booked donor is in
    the agenda. Walk through **Reception → Interview → Collection → Rest**; the
    card only offers the next step (R6), collection refuses anything but 450 ml
-   (R8), and the visit ends after 15 minutes of rest (R9).
+   (R8), and the visit ends after `REPOS_MIN_MINUTES` of rest (R9, 15 minutes by
+   default; set `REPOS_MIN_MINUTES=1` in `.env` and recreate `service-donneurs`
+   for a short rehearsal).
 4. Back as `donor`, open **Certificates** (`/donor/certificates`): the finished
    visit shows its certificate; the PDF downloads from
    `GET /dons/{id}/certificat`.

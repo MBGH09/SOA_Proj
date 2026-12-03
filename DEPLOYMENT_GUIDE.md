@@ -206,7 +206,7 @@ A frontend image build, from the repository root:
 docker build -f frontend/Dockerfile `
   --build-arg USE_MOCKS=false `
   --build-arg API_BASE_URL=http://localhost:8080 `
-  --build-arg HOSPITAL_ID=HOP-SFX-01 `
+  --build-arg HOSPITAL_ID=lieu-chu-hbs `
   --build-arg "HOSPITAL_NAME=CHU Habib Bourguiba Sfax" `
   --build-arg CENTRE_ID=1 `
   -t bloodnet/frontend:local `

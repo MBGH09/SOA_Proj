@@ -53,12 +53,28 @@ class DonneursApi {
     ),
   );
 
+  /// Opens the slots of one staff session (C5).
+  ///
+  /// The contract defines `POST /centres/{id}/creneaux` for **one**
+  /// `CreneauRequest` and answers the created slot; the UI builds a range, so
+  /// the calls are sent one by one and the answers are collected.
   Future<List<Map<String, dynamic>>> createCreneaux(
     String centreId,
     List<Map<String, dynamic>> body,
-  ) async => _list(
-    await _client.post('/api/v1/centres/$centreId/creneaux', body: body),
-  );
+  ) async {
+    final created = <Map<String, dynamic>>[];
+    for (final slot in body) {
+      created.add(
+        _map(
+          await _client.post(
+            '/api/v1/centres/$centreId/creneaux',
+            body: slot,
+          ),
+        ),
+      );
+    }
+    return created;
+  }
 
   // --- appointments ---------------------------------------------------------
 

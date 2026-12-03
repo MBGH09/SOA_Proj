@@ -43,6 +43,7 @@ flutter run -d chrome --web-port=3000 --dart-define=USE_MOCKS=true
 flutter run -d chrome --web-port=3000 `
   --dart-define=USE_MOCKS=false `
   --dart-define=LIVE_FEATURES=donors,appointments,visits,deferrals,certificates,requests,appeals,stock `
+  --dart-define=HOSPITAL_ID=lieu-chu-hbs `
   --dart-define=API_BASE_URL=http://localhost:8080
 ```
 
@@ -70,7 +71,7 @@ Both values are read at build time from `--dart-define`; no URL is compiled into
 | `USE_MOCKS` | `true` | Serve every call from `lib/data/mock`. |
 | `LIVE_FEATURES` | `donors,appointments,visits,deferrals,certificates,requests,appeals,stock` | Comma-separated features that use the Gateway when `USE_MOCKS=false`: `donors` (registration + eligibility), `appointments` (centres, slots, booking, cancel, absence), `visits` (staff board, reception, interview, collection, rest, refusal), `deferrals` (CIN lookup + record), `certificates` (list + PDF + verification), `requests` (hospital requests + compensation list), `appeals` (public appeals, hospital open/close), `stock` (levels and thresholds, read and write). |
 | `API_BASE_URL` | `http://localhost:8080` | Gateway only — never a service directly. |
-| `HOSPITAL_ID` / `HOSPITAL_NAME` | demo hospital | Live hospital request identity. |
+| `HOSPITAL_ID` / `HOSPITAL_NAME` | `HOP-SFX-01` / `CHU Habib Bourguiba Sfax` | Live hospital identity. In live mode `HOSPITAL_ID` must be a Don & Stock **place id** (`lieu-chu-hbs`); the Docker image and root `.env` set that, and a local live run adds `--dart-define=HOSPITAL_ID=lieu-chu-hbs`. `CENTRES_STOCK_MAPPING` maps Donneurs centre ids to places. |
 | `CENTRE_ID` | `1` | Live staff centre identity. |
 
 The shared client is `lib/core/network/api_client.dart` (Dio, connect/receive

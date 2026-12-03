@@ -38,7 +38,7 @@ Pause-Demo "3) Repeat the same hospital request. Each HTTP create currently gets
 Post-Demande
 Post-Demande
 if (Get-Command grpcurl -ErrorAction SilentlyContinue) {
-    $payload = '{"demande_id":"demo-same-id","lieu_id":"HOP-SFX-01","groupe_sanguin":"O_NEG","composant":"CGR","quantite":1,"urgence":"HAUTE"}'
+    $payload = '{"demande_id":"demo-same-id","lieu_id":"lieu-chu-hbs","groupe_sanguin":"O_NEG","composant":"CGR","quantite":1,"urgence":"HAUTE"}'
     grpcurl -plaintext -d $payload "localhost:9090" donstock.v1.DonStockService/VerifierEtReserver
     grpcurl -plaintext -d $payload "localhost:9090" donstock.v1.DonStockService/VerifierEtReserver
 } else {

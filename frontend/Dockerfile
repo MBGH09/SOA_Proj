@@ -30,7 +30,7 @@ COPY . .
 ARG USE_MOCKS=false
 ARG API_BASE_URL=http://localhost:8080
 ARG LIVE_FEATURES=donors,appointments,visits,deferrals,certificates,requests,appeals,stock
-ARG HOSPITAL_ID=HOP-SFX-01
+ARG HOSPITAL_ID=lieu-chu-hbs
 ARG HOSPITAL_NAME=CHU Habib Bourguiba Sfax
 ARG CENTRE_ID=1
 
