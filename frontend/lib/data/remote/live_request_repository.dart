@@ -1,4 +1,5 @@
 import '../../core/config/app_config.dart';
+import '../../core/errors/api_error.dart';
 import '../../core/time/clock.dart';
 import '../models/blood_component.dart';
 import '../models/blood_group.dart';
@@ -46,8 +47,30 @@ class LiveRequestRepository implements RequestRepository {
   }
 
   @override
-  Future<BloodRequest> byId(String id, {String? variant}) async =>
-      _fromContract(await _api.request(id));
+  Future<BloodRequest> byId(String id, {String? variant}) async {
+    final request = _fromContract(await _api.request(id));
+    return request.copyWith(certificates: await _certificates(id));
+  }
+
+  /// The certificates recorded for a request (`GET .../compensations`).
+  ///
+  /// The detail stays readable when that secondary read fails: the counter and
+  /// the status still come from the request itself.
+  Future<List<CompensationCertificate>> _certificates(String id) async {
+    try {
+      final rows = await _api.compensations(id);
+      return rows
+          .map(
+            (row) => CompensationCertificate(
+              number: '${row['numeroCertificat']}',
+              valid: true,
+            ),
+          )
+          .toList(growable: false);
+    } on ApiError {
+      return const [];
+    }
+  }
 
   /// The four figures, counted from the hospital's requests.
   ///
@@ -96,8 +119,8 @@ class LiveRequestRepository implements RequestRepository {
   }) async {
     await _api.addCompensation(requestId, certificateNumber.trim());
     // The POST answers the compensation; the screen needs the request with its
-    // new counter and status.
-    return _fromContract(await _api.request(requestId));
+    // new counter, status and the refreshed certificate list.
+    return byId(requestId);
   }
 
   @override

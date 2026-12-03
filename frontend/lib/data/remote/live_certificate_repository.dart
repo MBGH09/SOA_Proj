@@ -5,21 +5,40 @@ import '../services/certificate_pdf_service.dart';
 import 'certificate_file_sink.dart';
 import 'donneurs_api.dart';
 
-/// Contract-backed public certificate verification. The donor certificate list
-/// is intentionally not fabricated: the OpenAPI contract has no list route.
+/// Contract-backed donor certificates.
+///
+/// The contract lists the donor's visits (`GET /dons`, scoped to the caller)
+/// and returns one certificate per finished visit (`GET /dons/{id}/certificat`),
+/// so the list is assembled from those two real operations.
 class LiveCertificateRepository implements CertificateRepository {
   LiveCertificateRepository(this._api);
 
   final DonneursApi _api;
 
   @override
-  Future<List<Certificate>> mine({String? variant}) async => throw ApiError(
-    status: 501,
-    message: 'CONTRACT_GAP',
-    fieldErrors: {
-      'certificates': 'The contract has no donor certificate list.',
-    },
-  );
+  Future<List<Certificate>> mine({String? variant}) async {
+    final visits = await _api.dons();
+    final certificates = <Certificate>[];
+    for (final don in visits) {
+      if ('${don['etape']}' != 'TERMINE') continue;
+      final id = '${don['id']}';
+      if (id.isEmpty || id == 'null') continue;
+      try {
+        certificates.add(Certificate.fromJson(await _api.certificate(id)));
+      } on ApiError catch (error) {
+        // A visit without a certificate (none issued, or not ready) is not an
+        // error for the list.
+        if (error.status == 404 || error.status == 409) continue;
+        rethrow;
+      }
+    }
+    certificates.sort((a, b) {
+      final left = a.donationDate ?? DateTime.fromMillisecondsSinceEpoch(0);
+      final right = b.donationDate ?? DateTime.fromMillisecondsSinceEpoch(0);
+      return right.compareTo(left);
+    });
+    return List<Certificate>.unmodifiable(certificates);
+  }
 
   @override
   Future<CertificateVerification> verify(

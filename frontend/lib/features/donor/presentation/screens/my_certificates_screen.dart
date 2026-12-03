@@ -206,7 +206,9 @@ class _CertificateCard extends ConsumerWidget {
             AppDetailEntry(label: 'CIN', value: certificate.maskedCin),
             AppDetailEntry(
               label: 'DONATION DATE',
-              value: AppFormatters.longDate(certificate.donationDate),
+              value: certificate.donationDate == null
+                  ? '—'
+                  : AppFormatters.longDate(certificate.donationDate!),
             ),
             AppDetailEntry(label: 'CENTRE', value: certificate.centre),
             AppDetailEntry(
@@ -276,10 +278,10 @@ class _CertificateCard extends ConsumerWidget {
         const SizedBox(height: AppSpacing.sm),
         Text(
           wide
-              ? 'Donation ${AppFormatters.longDate(certificate.donationDate)} · '
+              ? 'Donation ${_dateLabel(certificate)} · '
                     '${certificate.centre}. The national service did not answer '
                     'in time, so the certificate is still being prepared.'
-              : 'Donation ${AppFormatters.longDate(certificate.donationDate)} · '
+              : 'Donation ${_dateLabel(certificate)} · '
                     '${certificate.centre}. The national service did not answer '
                     'in time.',
           style: text.bodyMedium?.copyWith(color: AppColors.onSurfaceVariant),
@@ -374,6 +376,10 @@ class _CertificateCard extends ConsumerWidget {
     }
   }
 }
+
+String _dateLabel(Certificate certificate) => certificate.donationDate == null
+    ? '—'
+    : AppFormatters.longDate(certificate.donationDate!);
 
 class _Footer extends StatelessWidget {
   const _Footer({required this.wide});

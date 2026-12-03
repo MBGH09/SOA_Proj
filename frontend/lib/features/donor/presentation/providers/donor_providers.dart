@@ -10,19 +10,19 @@ import '../../../../data/remote/donneurs_api.dart';
 import '../../../../data/remote/live_donor_repository.dart';
 import '../../../../data/repositories/donor_repository.dart';
 
-/// The donor data source: the local rules by default, the Gateway for the
+/// The donor data source: the local fixtures by default, the Gateway for the
 /// features listed in [AppConfig.liveFeatures] (S1-02/S1-10).
 ///
-/// Only donor registration is ready on the Gateway today, so the live
-/// repository still reads eligibility from the local rule engine.
+/// Registration and eligibility both go through the real service: the donor
+/// id is remembered from the registration answer (or resolved at login), and
+/// the rule engine runs server-side (R1-R4).
 final donorRepositoryProvider = Provider<DonorRepository>((ref) {
-  final mock = MockDonorRepository(clock: ref.watch(clockProvider));
-  if (!AppConfig.isLive('donors')) return mock;
+  if (!AppConfig.isLive('donors')) {
+    return MockDonorRepository(clock: ref.watch(clockProvider));
+  }
   return LiveDonorRepository(
     DonneursApi(ref.watch(apiClientProvider)),
     ref.watch(donorSessionProvider),
-    eligibilitySource: mock,
-    onRegistered: mock.remember,
   );
 });
 

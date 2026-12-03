@@ -14,6 +14,24 @@ class DonneursApi {
   Future<Map<String, dynamic>> register(Map<String, dynamic> body) async =>
       _map(await _client.post('/api/v1/donneurs', body: body));
 
+  /// The donor directory. A donor sees only their own record; staff and
+  /// admins may filter by group, city and exact CIN.
+  Future<List<Map<String, dynamic>>> donors({
+    String? groupe,
+    String? ville,
+    String? cin,
+    int? page,
+    int? size,
+  }) async {
+    final query = <String, dynamic>{};
+    if (groupe != null) query['groupe'] = groupe;
+    if (ville != null) query['ville'] = ville;
+    if (cin != null) query['cin'] = cin;
+    if (page != null) query['page'] = page;
+    if (size != null) query['size'] = size;
+    return _list(await _client.get('/api/v1/donneurs', query: query));
+  }
+
   Future<Map<String, dynamic>> donor(String donorId) async =>
       _map(await _client.get('/api/v1/donneurs/$donorId'));
 
@@ -68,10 +86,22 @@ class DonneursApi {
     Map<String, dynamic> body,
   ) async => _map(await _client.patch('/api/v1/rendez-vous/$id', body: body));
 
+  /// Cancels a planned appointment (`PUT /rendez-vous/{id}/annuler`).
+  Future<Map<String, dynamic>> cancelAppointment(String id) async =>
+      _map(await _client.put('/api/v1/rendez-vous/$id/annuler'));
+
+  /// Mark a planned appointment the donor did not attend as `ABSENT` (C1).
+  Future<Map<String, dynamic>> markAbsence(String id) async =>
+      _map(await _client.post('/api/v1/rendez-vous/$id/absence'));
+
   // --- certificates ---------------------------------------------------------
 
   Future<Map<String, dynamic>> verifyCertificate(String numero) async =>
       _map(await _client.get('/api/v1/certificats/$numero'));
+
+  /// The JSON form of one donation certificate (issued or preparing).
+  Future<Map<String, dynamic>> certificate(String donationId) async =>
+      _map(await _client.get('/api/v1/dons/$donationId/certificat'));
 
   /// The PDF form of a certificate (`Accept: application/pdf`).
   Future<List<int>> certificatePdf(String donationId) =>
@@ -82,8 +112,29 @@ class DonneursApi {
   Future<Map<String, dynamic>> createDon(Map<String, dynamic> body) async =>
       _map(await _client.post('/api/v1/dons', body: body));
 
+  /// The visits visible to the session (a donor only sees their own).
+  Future<List<Map<String, dynamic>>> dons({
+    String? donneurId,
+    String? centreId,
+    String? date,
+    String? etape,
+  }) async {
+    final query = <String, dynamic>{};
+    if (donneurId != null) query['donneurId'] = donneurId;
+    if (centreId != null) query['centreId'] = centreId;
+    if (date != null) query['date'] = date;
+    if (etape != null) query['etape'] = etape;
+    return _list(await _client.get('/api/v1/dons', query: query));
+  }
+
   Future<Map<String, dynamic>> don(String id) async =>
       _map(await _client.get('/api/v1/dons/$id'));
+
+  /// Completes the reception of a visit already sitting at `ACCUEIL`.
+  Future<Map<String, dynamic>> recordReception(
+    String id,
+    Map<String, dynamic> body,
+  ) async => _map(await _client.post('/api/v1/dons/$id/reception', body: body));
 
   Future<Map<String, dynamic>> recordInterview(
     String id,
@@ -102,6 +153,9 @@ class DonneursApi {
   ) async => _map(await _client.post('/api/v1/dons/$id/repos', body: body));
 
   // --- deferrals ------------------------------------------------------------
+
+  Future<List<Map<String, dynamic>>> deferrals(String donorId) async =>
+      _list(await _client.get('/api/v1/donneurs/$donorId/ajournements'));
 
   Future<Map<String, dynamic>> addDeferral(
     String donorId,

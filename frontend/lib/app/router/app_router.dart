@@ -21,6 +21,7 @@ import '../../features/donor/presentation/screens/my_certificates_screen.dart';
 import '../../features/donor/presentation/screens/open_appeals_screen.dart';
 import '../../features/donor/presentation/screens/register_donor_screen.dart';
 import '../../features/donor/presentation/screens/verify_certificate_screen.dart';
+import '../../features/hospital/presentation/screens/hospital_appeals_screen.dart';
 import '../../features/hospital/presentation/screens/new_request_screen.dart';
 import '../../features/hospital/presentation/screens/request_detail_screen.dart';
 import '../../features/hospital/presentation/screens/requests_list_screen.dart';
@@ -152,6 +153,10 @@ final routerProvider = Provider<GoRouter>((ref) {
         GoRoute(
           path: '/hospital/requests',
           builder: (context, state) => const RequestsListScreen(),
+        ),
+        GoRoute(
+          path: '/hospital/appeals',
+          builder: (context, state) => const HospitalAppealsScreen(),
         ),
         GoRoute(
           path: '/hospital/stock',

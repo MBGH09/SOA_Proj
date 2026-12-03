@@ -56,23 +56,41 @@ class LiveDonorRepository implements DonorRepository {
   }
 
   Eligibility _eligibilityFromContract(Map<String, dynamic> json) {
-    final decision = EligibilityDecision.fromApi(json['statut'] as String);
-    final reasons = (json['raisons'] as List<dynamic>? ?? const [])
-        .map((reason) => '$reason')
-        .toList(growable: false);
-    final eligibleFrom = json['dateFin'] == null
-        ? null
-        : DateTime.parse(json['dateFin'] as String);
+    final decision = EligibilityDecision.fromApi(
+      (json['statut'] ?? (json['eligible'] == true ? 'ELIGIBLE' : '')) as String,
+    );
+    // v1.1 sends one `motif` plus the per-rule `controles`; the historical
+    // payload sent a `raisons` list. Accept both.
+    final reasons = <String>[
+      if (json['motif'] != null) '${json['motif']}',
+      ...(json['raisons'] as List<dynamic>? ?? const []).map((r) => '$r'),
+    ];
+    final end = json['dateFinAjournement'] ?? json['dateFin'];
+    final eligibleFrom = end == null ? null : DateTime.tryParse('$end');
 
-    final checks = reasons
-        .map(
-          (reason) => EligibilityCheck(
-            label: _reasonLabel(reason),
-            detail: _reasonDetail(reason),
-            satisfied: false,
-          ),
-        )
-        .toList(growable: false);
+    final controls = json['controles'] as List<dynamic>?;
+    final checks = controls == null || controls.isEmpty
+        ? reasons
+              .map(
+                (reason) => EligibilityCheck(
+                  label: _reasonLabel(reason),
+                  detail: _reasonDetail(reason),
+                  satisfied: false,
+                ),
+              )
+              .toList(growable: false)
+        : controls.map((item) {
+            final control = item as Map<String, dynamic>;
+            final rule = '${control['regle']}';
+            final satisfied = control['satisfait'] as bool? ?? false;
+            final value = control['valeur'] as String?;
+            final threshold = control['seuil'] as String?;
+            return EligibilityCheck(
+              label: _ruleLabel(rule),
+              detail: _ruleDetail(rule, value: value, threshold: threshold),
+              satisfied: satisfied,
+            );
+          }).toList(growable: false);
 
     return Eligibility(
       decision: decision,
@@ -102,6 +120,31 @@ class LiveDonorRepository implements DonorRepository {
       checks: checks,
       eligibleFrom: eligibleFrom,
     );
+  }
+
+  String _ruleLabel(String rule) => switch (rule) {
+    'R1_AGE' => 'Age between 18 and 70',
+    'R2_PREMIER_DON_APRES_65' => 'First donation at or before 65',
+    'R3_POIDS' => 'Weight at least 50 kg',
+    'R4_AJOURNEMENT' => 'No active deferral',
+    _ => rule.replaceAll('_', ' ').toLowerCase(),
+  };
+
+  String _ruleDetail(
+    String rule, {
+    String? value,
+    String? threshold,
+  }) {
+    final observed = value == null ? '' : ' (observed: $value)';
+    final limit = threshold == null ? '' : ' (limit: $threshold)';
+    return switch (rule) {
+          'R1_AGE' => 'A donation is accepted between 18 and 70$limit$observed',
+          'R2_PREMIER_DON_APRES_65' =>
+            'A first donation after 65 is not accepted$observed',
+          'R3_POIDS' => 'The donor must weigh at least 50 kg$limit$observed',
+          'R4_AJOURNEMENT' => 'A running deferral blocks donation$observed',
+          _ => 'See the centre for the exact reason',
+        };
   }
 
   String _reasonLabel(String reason) => switch (reason) {

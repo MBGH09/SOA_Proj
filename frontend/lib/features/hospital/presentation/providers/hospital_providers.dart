@@ -31,14 +31,18 @@ final requestRepositoryProvider = Provider<RequestRepository>(
 );
 
 /// Stock levels and thresholds, shared by H4 and the admin screens.
-final stockRepositoryProvider = Provider<StockRepository>(
-  (ref) => !AppConfig.isLive('stock')
-      ? MockStockRepository(ref.watch(clockProvider))
-      : LiveStockRepository(
-          DemandesApi(ref.watch(apiClientProvider)),
-          clock: ref.watch(clockProvider),
-        ),
-);
+///
+/// The fixtures only serve an explicit demo run; a live build reads
+/// `/stock/niveaux` and writes `/stock/lieux/{id}/seuils` for real.
+final stockRepositoryProvider = Provider<StockRepository>((ref) {
+  if (!AppConfig.isLive('stock')) {
+    return MockStockRepository(ref.watch(clockProvider));
+  }
+  return LiveStockRepository(
+    DemandesApi(ref.watch(apiClientProvider)),
+    clock: ref.watch(clockProvider),
+  );
+});
 
 /// Every request of the hospital (H2). `?state=empty|unavailable` drives the
 /// demo outcomes.

@@ -6,6 +6,7 @@ import '../../../../core/providers/core_providers.dart';
 import '../../../../core/session/donor_session.dart';
 import '../../../../data/mock/mock_deferral_repository.dart';
 import '../../../../data/mock/mock_visit_repository.dart';
+import '../../../../data/remote/demandes_api.dart';
 import '../../../../data/remote/donneurs_api.dart';
 import '../../../../data/remote/live_deferral_repository.dart';
 import '../../../../data/remote/live_visit_repository.dart';
@@ -27,13 +28,15 @@ final visitRepositoryProvider = Provider<VisitRepository>(
       : LiveVisitRepository(
           DonneursApi(ref.watch(apiClientProvider)),
           session: ref.watch(donorSessionProvider),
+          stockApi: DemandesApi(ref.watch(apiClientProvider)),
+          clock: ref.watch(clockProvider),
         ),
 );
 
 final deferralRepositoryProvider = Provider<DeferralRepository>(
   (ref) => !AppConfig.isLive('deferrals')
       ? MockDeferralRepository()
-      : LiveDeferralRepository(),
+      : LiveDeferralRepository(DonneursApi(ref.watch(apiClientProvider))),
 );
 
 /// The day at a glance (C1).

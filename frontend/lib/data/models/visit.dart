@@ -314,10 +314,11 @@ class VisitInterview {
   final double haemoglobin;
   final VisitDecision decision;
 
+  /// `EntretienRequest`: `tension` is the `120/80` pair the contract stores,
+  /// `hemoglobine` the g/dl value and `decision` `APTE`/`INAPTE`.
   Map<String, dynamic> toJson() => {
-    'tensionSystolique': systolic,
-    'tensionDiastolique': diastolic,
-    'hemoglobineGdl': haemoglobin,
+    'tension': '$systolic/$diastolic',
+    'hemoglobine': haemoglobin,
     'decision': decision.apiValue,
   };
 }
@@ -332,8 +333,9 @@ class VisitCollection {
   final int volumeMl;
   final int durationMinutes;
 
+  /// `PrelevementRequest`: the contract names the volume `volume`.
   Map<String, dynamic> toJson() => {
-    'volumeMl': volumeMl,
+    'volume': volumeMl,
     'dureeMinutes': durationMinutes,
   };
 }

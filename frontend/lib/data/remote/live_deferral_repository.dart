@@ -1,12 +1,20 @@
 import '../../core/errors/api_error.dart';
+import '../../core/time/clock.dart';
+import '../models/blood_group.dart';
 import '../models/deferral.dart';
 import '../repositories/deferral_repository.dart';
+import 'donneurs_api.dart';
 
-/// Live deferral mutations. The contract has no reason-list endpoint or CIN
-/// lookup; reasons are the contract enum, while lookup/record stop explicitly
-/// where donor identity cannot be resolved safely.
+/// Live deferrals through the Gateway.
+///
+/// The contract has no reason-list endpoint, so the reference list stays the
+/// agreed enum. The CIN lookup is real: staff may filter the donor directory
+/// by exact CIN, then read the donor's deferrals.
 class LiveDeferralRepository implements DeferralRepository {
-  LiveDeferralRepository();
+  LiveDeferralRepository(this._api, {this.clock = const SystemClock()});
+
+  final DonneursApi _api;
+  final Clock clock;
 
   static const _reasons = <DeferralReason>[
     DeferralReason(
@@ -49,14 +57,25 @@ class LiveDeferralRepository implements DeferralRepository {
   Future<DeferralLookup?> lookup(
     String cin, {
     String? variant,
-  }) async => throw ApiError(
-    status: 501,
-    message: 'CONTRACT_GAP',
-    fieldErrors: {
-      'cin':
-          'The contract cannot search donors by CIN or list their active deferral.',
-    },
-  );
+  }) async {
+    final donor = await _donorByCin(cin);
+    if (donor == null) return null;
+    final donorId = '${donor['id']}';
+    final deferrals = await _api.deferrals(donorId);
+    final active = deferrals
+        .map((json) => _deferral(json, donor))
+        .where((deferral) => deferral.isActiveAt(clock.now()))
+        .toList(growable: false);
+    return DeferralLookup(
+      donor: DonorSummary(
+        cin: '${donor['cin']}',
+        name: '${donor['prenom'] ?? ''} ${donor['nom'] ?? ''}'.trim(),
+        bloodGroup:
+            BloodGroup.fromApi('${donor['groupeSanguin']}') ?? BloodGroup.oPos,
+      ),
+      current: active.isEmpty ? null : active.first,
+    );
+  }
 
   @override
   Future<Deferral> record(DeferralDraft draft, {String? variant}) async {
@@ -69,15 +88,39 @@ class LiveDeferralRepository implements DeferralRepository {
         },
       );
     }
-    // The endpoint requires donorId, but this form only has a CIN and the
-    // contract has no CIN lookup. Do not post against a guessed donor.
-    throw const ApiError(
-      status: 501,
-      message: 'CONTRACT_GAP',
-      fieldErrors: {
-        'cin':
-            'A deferral cannot be posted until the donor id is resolved from CIN.',
-      },
+    final donor = await _donorByCin(draft.cin);
+    if (donor == null) {
+      throw ApiError(
+        status: 404,
+        message: 'DONOR_NOT_FOUND',
+        fieldErrors: {'cin': 'No donor matches ${draft.cin}.'},
+      );
+    }
+    final json = await _api.addDeferral('${donor['id']}', draft.toJson());
+    return _deferral(json, donor);
+  }
+
+  Future<Map<String, dynamic>?> _donorByCin(String cin) async {
+    final rows = await _api.donors(cin: cin.trim());
+    return rows.isEmpty ? null : rows.first;
+  }
+
+  Deferral _deferral(
+    Map<String, dynamic> json,
+    Map<String, dynamic> donor,
+  ) {
+    final code = '${json['motif']}';
+    final reason = _reasons.firstWhere(
+      (item) => item.code == code,
+      orElse: () => _reasons.first,
+    );
+    return Deferral(
+      id: '${json['id']}',
+      reason: reason,
+      startDate: DateTime.parse('${json['dateDebut']}'),
+      endDate: DateTime.parse('${json['dateFin']}'),
+      donorName: '${donor['prenom'] ?? ''} ${donor['nom'] ?? ''}'.trim(),
+      bloodGroup: BloodGroup.fromApi('${donor['groupeSanguin']}'),
     );
   }
 }

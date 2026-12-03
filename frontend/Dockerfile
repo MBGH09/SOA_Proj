@@ -29,6 +29,7 @@ COPY . .
 
 ARG USE_MOCKS=false
 ARG API_BASE_URL=http://localhost:8080
+ARG LIVE_FEATURES=donors,appointments,visits,deferrals,certificates,requests,appeals,stock
 ARG HOSPITAL_ID=HOP-SFX-01
 ARG HOSPITAL_NAME=CHU Habib Bourguiba Sfax
 ARG CENTRE_ID=1
@@ -37,6 +38,7 @@ RUN flutter pub get \
     && flutter build web --release \
         --dart-define=USE_MOCKS=${USE_MOCKS} \
         --dart-define=API_BASE_URL=${API_BASE_URL} \
+        --dart-define=LIVE_FEATURES=${LIVE_FEATURES} \
         --dart-define=HOSPITAL_ID=${HOSPITAL_ID} \
         --dart-define=HOSPITAL_NAME="${HOSPITAL_NAME}" \
         --dart-define=CENTRE_ID=${CENTRE_ID}

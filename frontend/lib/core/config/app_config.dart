@@ -6,7 +6,7 @@
 /// ```powershell
 /// flutter run -d chrome --web-port=3000 --dart-define=USE_MOCKS=true
 /// flutter run -d chrome --web-port=3000 --dart-define=USE_MOCKS=false `
-///   --dart-define=LIVE_FEATURES=donors,requests `
+///   --dart-define=LIVE_FEATURES=donors,appointments,visits,deferrals,certificates,requests,appeals,stock `
 ///   --dart-define=API_BASE_URL=http://localhost:8080
 /// ```
 abstract final class AppConfig {
@@ -18,14 +18,14 @@ abstract final class AppConfig {
 
   /// The features that really exist in the running backend.
   ///
-  /// `USE_MOCKS=false` alone no longer flips every repository: only the
-  /// features listed here talk to the Gateway, the rest stay on the demo
-  /// fixtures. Today the ready surface is donor registration and the hospital
-  /// requests (`POST/GET/GET{id}/PATCH /api/v1/demandes`), hence the default.
+  /// `USE_MOCKS=false` flips every repository to the Gateway by default. The
+  /// list narrows that surface to a partial deployment; removing a feature
+  /// explicitly is the only way to keep it on the demo fixtures.
   /// Override with `--dart-define=LIVE_FEATURES=donors,requests`.
   static const String liveFeatures = String.fromEnvironment(
     'LIVE_FEATURES',
-    defaultValue: 'donors,requests',
+    defaultValue:
+        'donors,appointments,visits,deferrals,certificates,requests,appeals,stock',
   );
 
   /// Whether [feature] should use its Gateway-backed repository.

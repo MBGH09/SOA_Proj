@@ -15,7 +15,7 @@ import '../../../../shared/widgets/app_error_state.dart';
 import '../../../../shared/widgets/app_loading_state.dart';
 import '../../../../shared/widgets/app_page_header.dart';
 import '../../../../shared/widgets/blood_group_tile.dart';
-import '../providers/appeal_providers.dart';
+import '../../../../core/providers/appeal_providers.dart';
 
 /// 01 · Open blood appeals — Donor, mobile 390 and web 1440.
 class OpenAppealsScreen extends ConsumerWidget {

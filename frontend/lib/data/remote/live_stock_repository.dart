@@ -6,12 +6,11 @@ import '../models/stock_level.dart';
 import '../repositories/request_repository.dart';
 import 'demandes_api.dart';
 
-/// Stock levels through the Gateway (`/stock/niveaux`, Demandes service).
+/// Stock levels and alert thresholds through the Gateway (Demandes service).
 ///
-/// The contract exposes the levels only: a site has a `lieuId` but no display
-/// name, the four figures do not include reserved or in-qualification units,
-/// and there is no threshold write endpoint. The reads map what exists; a
-/// write answers 501 instead of pretending.
+/// `NiveauStock` carries the place name, the available quantity, the reserved
+/// and in-qualification counts, and the alert threshold. The threshold write
+/// is `PUT /stock/lieux/{lieuId}/seuils`, which answers the recalculated levels.
 class LiveStockRepository implements StockRepository {
   LiveStockRepository(this._api, {this.clock = const SystemClock()});
 
@@ -21,10 +20,15 @@ class LiveStockRepository implements StockRepository {
   @override
   Future<List<StockSite>> sites() async {
     final raw = await _api.stockLevels();
-    final ids = <String>{for (final item in raw) '${item['lieuId']}'};
-    final sites =
-        ids.map((id) => StockSite(id: id, name: id)).toList(growable: false)
-          ..sort((a, b) => a.name.compareTo(b.name));
+    final byId = <String, String>{};
+    for (final item in raw) {
+      final id = '${item['lieuId']}';
+      byId[id] = '${item['lieuNom'] ?? id}';
+    }
+    final sites = byId.entries
+        .map((entry) => StockSite(id: entry.key, name: entry.value))
+        .toList(growable: false)
+      ..sort((a, b) => a.name.compareTo(b.name));
     return List<StockSite>.unmodifiable(sites);
   }
 
@@ -45,16 +49,24 @@ class LiveStockRepository implements StockRepository {
       0,
       (sum, level) => sum + level.quantity,
     );
+    final reserved = raw.fold<int>(
+      0,
+      (sum, item) => sum + (item['reserve'] as int? ?? 0),
+    );
+    final inQualification = raw.fold<int>(
+      0,
+      (sum, item) => sum + (item['enQualification'] as int? ?? 0),
+    );
     final below = levels.where((level) => level.isLow).length;
+    final name = '${raw.first['lieuNom'] ?? siteId}';
 
     return StockSnapshot(
-      site: StockSite(id: siteId, name: siteId),
+      site: StockSite(id: siteId, name: name),
       levels: List<StockLevel>.unmodifiable(levels),
       stats: StockStats(
         available: quantities,
-        // `NiveauStock` carries no reservation or qualification figure.
-        reserved: 0,
-        inQualification: 0,
+        reserved: reserved,
+        inQualification: inQualification,
         belowThreshold: below,
       ),
       updatedAt: _latest(raw),
@@ -84,10 +96,24 @@ class LiveStockRepository implements StockRepository {
     String siteId,
     List<ThresholdRule> rules, {
     String? variant,
-  }) async => throw contractGap(
-    'The stock contract has no endpoint to save alert thresholds yet.',
-    field: 'thresholds',
-  );
+  }) async {
+    if (rules.isEmpty) {
+      throw const ApiError(
+        status: 400,
+        message: 'NO_THRESHOLDS',
+        fieldErrors: {'thresholds': 'At least one threshold is required.'},
+      );
+    }
+    await _api.updateThresholds(siteId, [
+      for (final rule in rules)
+        {
+          'groupeSanguin': rule.bloodGroup.apiValue,
+          'composant': rule.component.apiValue,
+          'seuilAlerte': rule.threshold,
+        },
+    ]);
+    return thresholds(siteId);
+  }
 
   // --- contract mapping -----------------------------------------------------
 

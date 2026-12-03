@@ -53,10 +53,10 @@ abstract interface class StockRepository {
   /// The alert thresholds of one place, with the current levels joined in.
   Future<ThresholdSnapshot> thresholds(String siteId, {String? variant});
 
-  /// Replace the thresholds of one place and append the audit lines.
+  /// Replace the thresholds of one place (`PUT /stock/lieux/{lieuId}/seuils`).
   ///
-  /// The contract has no endpoint for this yet; the mock applies the change in
-  /// memory so the screen can be reviewed.
+  /// The service answers the recalculated levels; the live repository reads
+  /// them back as the new threshold snapshot.
   Future<ThresholdSnapshot> saveThresholds(
     String siteId,
     List<ThresholdRule> rules, {

@@ -44,6 +44,25 @@ class DemandesApi {
     ),
   );
 
+  Future<List<Map<String, dynamic>>> compensations(String requestId) async =>
+      _list(
+        await _client.get('/api/v1/demandes/$requestId/compensations'),
+      );
+
+  // --- appeals --------------------------------------------------------------
+
+  Future<List<Map<String, dynamic>>> appeals({String? statut}) async {
+    final query = <String, dynamic>{};
+    if (statut != null) query['statut'] = statut;
+    return _list(await _client.get('/api/v1/appels', query: query));
+  }
+
+  Future<Map<String, dynamic>> openAppeal(Map<String, dynamic> body) async =>
+      _map(await _client.post('/api/v1/appels', body: body));
+
+  Future<Map<String, dynamic>> closeAppeal(String id) async =>
+      _map(await _client.patch('/api/v1/appels/$id'));
+
   // --- stock ----------------------------------------------------------------
 
   Future<List<Map<String, dynamic>>> stockLevels({
@@ -55,6 +74,18 @@ class DemandesApi {
     if (groupeSanguin != null) query['groupeSanguin'] = groupeSanguin;
     return _list(await _client.get('/api/v1/stock/niveaux', query: query));
   }
+
+  /// Replaces the alert thresholds of one place (admin, A1). The service
+  /// answers with the recalculated levels.
+  Future<List<Map<String, dynamic>>> updateThresholds(
+    String lieuId,
+    List<Map<String, dynamic>> seuils,
+  ) async => _list(
+    await _client.put(
+      '/api/v1/stock/lieux/$lieuId/seuils',
+      body: {'seuils': seuils},
+    ),
+  );
 
   // --- helpers --------------------------------------------------------------
 

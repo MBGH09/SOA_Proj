@@ -100,6 +100,12 @@ List<AppDestination> destinationsFor(AppRole role) => switch (role) {
       icon: Icons.format_list_bulleted_rounded,
     ),
     AppDestination(
+      label: 'Appeals',
+      railLabel: 'Appeals',
+      path: '/hospital/appeals',
+      icon: Icons.campaign_outlined,
+    ),
+    AppDestination(
       label: 'Stock',
       railLabel: 'Stock',
       path: '/hospital/stock',

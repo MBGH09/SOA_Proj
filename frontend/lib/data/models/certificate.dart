@@ -52,7 +52,10 @@ class Certificate {
 
   /// Masked National ID, e.g. `08••••67`.
   final String maskedCin;
-  final DateTime donationDate;
+
+  /// Date of the collection (`dateDon`). Null only for an inconsistent
+  /// backend payload; the screens then print "—".
+  final DateTime? donationDate;
   final String centre;
   final int? volumeMl;
 
@@ -66,13 +69,19 @@ class Certificate {
     number: json['numeroCertificat'] as String?,
     donationId: json['donId']?.toString(),
     nationalDonation: json['numeroDonNational'] as String?,
-    donorName: json['donneurNom'] as String,
+    // The contract names the donor `nomDonneur`; older fixtures used
+    // `donneurNom`.
+    donorName: (json['nomDonneur'] ?? json['donneurNom']) as String,
     maskedCin: json['cinMasque'] as String,
-    donationDate: DateTime.parse(json['dateDon'] as String),
+    donationDate: _date(json['dateDon'] ?? json['dateEmission']),
     centre: json['centre'] as String,
     volumeMl: json['volumeMl'] as int?,
-    authority: json['autorite'] as String? ?? 'CNTS',
+    authority:
+        (json['autoriteEmettrice'] ?? json['autorite'] ?? 'CNTS') as String,
   );
+
+  static DateTime? _date(Object? value) =>
+      value == null ? null : DateTime.tryParse('$value');
 }
 
 /// The public answer of `GET /api/v1/certificats/{numero}`
@@ -99,9 +108,12 @@ class CertificateVerification {
 
   factory CertificateVerification.fromJson(Map<String, dynamic> json) =>
       CertificateVerification(
-        valid: json['valide'] as bool,
+        // The contract uses `valid`; `valide` is the historical fixture key.
+        valid: (json['valid'] ?? json['valide']) as bool,
         date: DateTime.parse(json['date'] as String),
         centre: json['centre'] as String,
-        authority: json['autorite'] as String? ?? 'CNTS',
+        authority:
+            (json['autoriteEmettrice'] ?? json['autorite'] ?? 'CNTS')
+                as String,
       );
 }

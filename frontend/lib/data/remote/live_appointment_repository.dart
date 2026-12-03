@@ -176,6 +176,7 @@ class LiveAppointmentRepository implements AppointmentRepository {
     final creneauId = await _findCreneauId(centreId, startsAt);
     final json = await _api.createAppointment({
       'donneurId': _donorId(),
+      'centreId': int.tryParse(centreId) ?? centreId,
       'creneauId': creneauId,
       'canal': 'EN_LIGNE',
     });
@@ -207,7 +208,7 @@ class LiveAppointmentRepository implements AppointmentRepository {
 
   @override
   Future<void> cancel(String appointmentId) async {
-    await _api.patchAppointment(appointmentId, {'statut': 'ANNULE'});
+    await _api.cancelAppointment(appointmentId);
   }
 
   // --- contract mapping -----------------------------------------------------
@@ -228,12 +229,20 @@ class LiveAppointmentRepository implements AppointmentRepository {
   }) async {
     final centreId = '${json['centreId']}';
     final resolvedCentre = centre ?? await _centreById(centreId);
+    // `RendezVous` now carries the slot start and the centre name, so the
+    // list no longer needs an extra call per appointment.
+    final embeddedStart = json['debut'] == null
+        ? null
+        : DateTime.tryParse('${json['debut']}')?.toLocal();
     final resolvedStart =
-        startsAt ?? await _startFor(centreId, '${json['creneauId']}');
+        startsAt ??
+        embeddedStart ??
+        await _startFor(centreId, '${json['creneauId']}');
+    final resolvedName = json['centreNom'] as String? ?? resolvedCentre.name;
 
     return Appointment(
       id: 'RDV-${json['id']}',
-      centreName: resolvedCentre.name,
+      centreName: resolvedName,
       centreKind: resolvedCentre.kind,
       startsAt: resolvedStart,
       channel: BookingChannel.fromApi(json['canal'] as String? ?? 'EN_LIGNE'),
