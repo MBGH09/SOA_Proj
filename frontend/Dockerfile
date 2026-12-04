@@ -11,14 +11,23 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         ca-certificates curl git unzip xz-utils zip \
     && rm -rf /var/lib/apt/lists/*
 
+# Render (and some CI overlay FS) reject tar --same-owner uid remapping.
+# Flutter's precache extracts archives with tar; force --no-same-owner.
+RUN mv /usr/bin/tar /usr/bin/tar.real \
+    && printf '%s\n' '#!/bin/sh' 'exec /usr/bin/tar.real --no-same-owner "$@"' > /usr/bin/tar \
+    && chmod +x /usr/bin/tar
+ENV TAR_OPTIONS=--no-same-owner
+
 ENV FLUTTER_HOME=/opt/flutter
 ENV PATH="${FLUTTER_HOME}/bin:${PATH}"
 ENV PUB_CACHE=/root/.pub-cache
 
+# Web-only: skip `flutter precache --web` (it still pulls the Android Gradle
+# wrapper and fails on restricted builders). `flutter build web` fetches what
+# the web toolchain needs.
 RUN git clone --depth 1 --branch 3.44.4 https://github.com/flutter/flutter.git "$FLUTTER_HOME" \
     && git config --global --add safe.directory "$FLUTTER_HOME" \
-    && flutter config --no-analytics --enable-web \
-    && flutter precache --web
+    && flutter config --no-analytics --enable-web
 
 WORKDIR /app
 
