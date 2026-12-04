@@ -42,8 +42,11 @@ RUN flutter pub get \
         --dart-define=CENTRE_ID=${CENTRE_ID}
 
 FROM nginx:1.27-alpine
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+# Official image runs envsubst on /etc/nginx/templates/*.template at start.
+# PORT=3000 for Compose; Render overwrites PORT automatically.
+ENV PORT=3000
+COPY nginx.conf /etc/nginx/templates/default.conf.template
 COPY --from=build /app/build/web /usr/share/nginx/html
 EXPOSE 3000
 HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=6 \
-  CMD wget -q -O - http://127.0.0.1:3000/ | grep -q html
+  CMD wget -q -O - http://127.0.0.1:${PORT}/ | grep -q html
