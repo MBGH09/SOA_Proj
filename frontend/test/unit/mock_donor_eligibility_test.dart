@@ -18,6 +18,7 @@ DonorDraft _draft({
   city: 'Sfax',
   phone: '+21692445210',
   premierDon: premierDon,
+  password: 'motdepasse',
 );
 
 void main() {

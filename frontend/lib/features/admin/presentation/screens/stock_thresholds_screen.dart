@@ -5,9 +5,9 @@ import 'package:go_router/go_router.dart';
 import '../../../../app/theme/tokens/color_tokens.dart';
 import '../../../../app/theme/tokens/spacing_tokens.dart';
 import '../../../../app/theme/tokens/typography_tokens.dart';
+import '../../../../core/config/app_config.dart';
 import '../../../../core/errors/api_error.dart';
 import '../../../../core/format/formatters.dart';
-import '../../../../data/mock/mock_request_repository.dart';
 import '../../../../data/models/stock_level.dart';
 import '../../../../shared/widgets/app_buttons.dart';
 import '../../../../shared/widgets/app_chip.dart';
@@ -30,7 +30,7 @@ class StockThresholdsScreen extends ConsumerStatefulWidget {
 }
 
 class _StockThresholdsScreenState extends ConsumerState<StockThresholdsScreen> {
-  String _siteId = hospitalId;
+  String _siteId = AppConfig.stockSiteId;
   final Map<String, int> _draft = {};
   bool _saving = false;
 
@@ -42,11 +42,29 @@ class _StockThresholdsScreenState extends ConsumerState<StockThresholdsScreen> {
   int _changedCount(ThresholdSnapshot snapshot) =>
       snapshot.rules.where((rule) => _valueOf(rule) != rule.threshold).length;
 
+  /// When the configured place is not one this repository serves (the fixtures
+  /// only know `HOP-SFX-01`, a live service only its own places), open the
+  /// first available place instead of showing a permanent error.
+  void _selectExistingSite(List<StockSite> places) {
+    if (places.isEmpty || places.any((place) => place.id == _siteId)) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      setState(() {
+        _siteId = places.first.id;
+        _draft.clear();
+      });
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= AppBreakpoints.wide;
     final variant = GoRouterState.of(context).uri.queryParameters['state'];
     final sites = ref.watch(stockSitesProvider);
+    _selectExistingSite(switch (sites) {
+      AsyncData(:final value) => value,
+      _ => const <StockSite>[],
+    });
     final thresholds = ref.watch(
       thresholdsProvider((siteId: _siteId, variant: variant)),
     );

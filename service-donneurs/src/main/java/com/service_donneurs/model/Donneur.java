@@ -116,6 +116,21 @@ public class Donneur {
     @Column(name = "premier_don")
     private Boolean premierDon;
 
+    /**
+     * BCrypt hash of the donor-chosen password. Never returned by the API and
+     * never logged; null for donors created before the password existed.
+     */
+    @Column(name = "mot_de_passe_hash", length = 100)
+    private String motDePasseHash;
+
+    public String getMotDePasseHash() {
+        return motDePasseHash;
+    }
+
+    public void setMotDePasseHash(String motDePasseHash) {
+        this.motDePasseHash = motDePasseHash;
+    }
+
     public Donneur() {
     }
 

@@ -86,8 +86,9 @@ uses it (this is the design's "plain-language" rule in code).
   donation with an issued certificate, hospital requests in the five statuses, 24 stock
   gauges.
 - Artificial latency (200–600 ms) so loading states are real.
-- Switch: `--dart-define=USE_MOCKS=true|false` (default `true`), plus
-  `--dart-define=API_BASE_URL=http://localhost:8080`.
+- Switch: `--dart-define=USE_MOCKS=true|false` (default `false`: the Gateway), plus
+  `--dart-define=API_BASE_URL=...` (default `http://10.0.2.2:8080` on Android,
+  `http://localhost:8080` elsewhere).
 - Resources to mock, matching the contracts: `donneurs`, `centres`, `creneaux`,
   `rendez-vous`, `dons` (+ `entretien`, `prelevement`, `repos`, `certificat`),
   `certificats/{numero}`, `demandes` (+ `compensations`), `appels`, `stock/niveaux`

@@ -102,6 +102,36 @@ paths:
               schema:
                 $ref: "#/components/schemas/Donneur"
 
+  /api/v1/donneurs/authentification:
+
+    post:
+      tags: [Donneurs]
+      summary: Vérifier les identifiants d'un donneur (usage interne)
+      operationId: authentifierDonneur
+      description: |
+        Vérifie un CIN et le mot de passe du donneur. Utilisé par le Gateway
+        lors de la connexion (`POST /api/v1/auth/login` avec le CIN comme nom
+        d'utilisateur) ; le mot de passe n'est jamais transmis ailleurs, la
+        comparaison se fait ici avec le hachage stocké. Répond 401 si le CIN
+        est inconnu ou le mot de passe incorrect, sans distinguer les deux cas.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DonneurAuthentificationRequest"
+      responses:
+        "200":
+          description: Identifiants valides ; l'id du donneur est celui du sujet du JWT
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DonneurAuthentification"
+        "400":
+          description: CIN ou mot de passe manquant
+        "401":
+          description: Identifiants invalides
+
   /api/v1/donneurs/{id}:
 
     get:
@@ -1112,6 +1142,11 @@ components:
 
     DonneurRequest:
       type: object
+      description: |
+        Fiche d'un donneur. `motDePasse` est obligatoire à la création
+        (`POST /donneurs`) pour que le donneur puisse ensuite se connecter avec
+        son CIN ; il est facultatif à la modification, où son absence signifie
+        « mot de passe inchangé ».
       required:
         - cin
         - nom
@@ -1140,6 +1175,36 @@ components:
           type: string
         premierDon:
           type: boolean
+        motDePasse:
+          type: string
+          writeOnly: true
+          minLength: 8
+          maxLength: 72
+          description: |
+            Mot de passe du donneur, obligatoire à la création (8 caractères
+            minimum). Il est haché (BCrypt) avant stockage et n'est jamais
+            renvoyé par l'API.
+
+    DonneurAuthentificationRequest:
+      type: object
+      required: [cin, motDePasse]
+      properties:
+        cin:
+          type: string
+          pattern: "^[0-9]{8}$"
+        motDePasse:
+          type: string
+
+    DonneurAuthentification:
+      type: object
+      required: [id, cin]
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: Id du donneur, utilisé comme sujet du JWT de connexion.
+        cin:
+          type: string
 
     EligibilityResponse:
       type: object

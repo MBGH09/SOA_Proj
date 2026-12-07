@@ -1,6 +1,7 @@
 import 'package:blood_network/app/theme/app_theme.dart';
 import 'package:blood_network/core/auth/auth_api.dart';
 import 'package:blood_network/core/auth/auth_providers.dart';
+import 'package:blood_network/core/config/app_config.dart';
 import 'package:blood_network/core/constants/app_role.dart';
 import 'package:blood_network/core/errors/api_error.dart';
 import 'package:blood_network/features/auth/presentation/screens/login_screen.dart';
@@ -84,12 +85,16 @@ void main() {
     expect(session.role, AppRole.hospital);
   });
 
-  testWidgets('mock mode says sign-in is offline and offers donor sign-up', (
+  testWidgets('the sign-in page explains the active data source', (
     tester,
   ) async {
     await _pumpLogin(tester, _FakeAuthApi());
 
-    expect(find.textContaining('Demo mode (USE_MOCKS=true)'), findsOneWidget);
+    if (AppConfig.useMocks) {
+      expect(find.textContaining('Demo mode (USE_MOCKS=true)'), findsOneWidget);
+    } else {
+      expect(find.textContaining('Sign in to the live Gateway'), findsOneWidget);
+    }
     expect(find.text('New donor? Create an account'), findsOneWidget);
   });
 

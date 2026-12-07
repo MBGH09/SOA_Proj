@@ -145,9 +145,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         ? 'Demo sign-in. Use donor, staff, hopital or admin; the '
                               'username decides the area and no server is '
                               'contacted.'
-                        : 'Sign in to the live Gateway. Use a demo account, '
-                              'or a registered donor\'s 8-digit CIN with the '
-                              'donor demo password.',
+                        : 'Sign in to the live Gateway. Use a demo account, or a '
+                              'registered donor\'s 8-digit CIN with the password '
+                              'chosen at registration.',
                     textAlign: TextAlign.center,
                     style: text.bodyMedium?.copyWith(
                       color: AppColors.onSurfaceVariant,
@@ -170,7 +170,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         AppTextField(
                           label: 'USERNAME',
                           controller: _username,
-                          hint: 'hopital',
+                          hint: 'hopital · or your 8-digit CIN',
                           autofillHints: const [AutofillHints.username],
                           textInputAction: TextInputAction.next,
                           enabled: !signingIn,
@@ -181,7 +181,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         AppTextField(
                           label: 'PASSWORD',
                           controller: _password,
-                          hint: 'Gateway demo password',
+                          hint: 'Your password',
                           obscureText: true,
                           autofillHints: const [AutofillHints.password],
                           textInputAction: TextInputAction.done,
@@ -208,8 +208,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         : 'The four demo accounts (donor, staff, hopital, admin) '
                               'are configured in the Gateway environment. A '
                               'registered donor signs in with its 8-digit CIN '
-                              'and the donor demo password. The token lasts '
-                              'one hour.',
+                              'as username and the password chosen at '
+                              'registration. The token lasts one hour.',
                     textAlign: TextAlign.center,
                     style: text.bodySmall?.copyWith(
                       color: AppColors.onSurfaceVariant,

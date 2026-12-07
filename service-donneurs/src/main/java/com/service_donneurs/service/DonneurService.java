@@ -1,11 +1,13 @@
 package com.service_donneurs.service;
 
+import com.service_donneurs.dto.DonneurAuthentificationResponse;
 import com.service_donneurs.dto.DonneurPage;
 import com.service_donneurs.dto.DonneurRequest;
 import com.service_donneurs.dto.DonneurResponse;
 import com.service_donneurs.config.DonorIdentityProperties;
 import com.service_donneurs.model.Donneur;
 import com.service_donneurs.repository.DonneurRepository;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
@@ -17,17 +19,24 @@ import java.util.Set;
 @Service
 public class DonneurService {
 
+    /** Longueur minimale et maximale d'un mot de passe donneur (BCrypt). */
+    private static final int MOT_DE_PASSE_MIN = 8;
+    private static final int MOT_DE_PASSE_MAX = 72;
+
     private static final Set<String> GROUPES_SANGUINS_VALIDES = Set.of(
             "A_POS", "A_NEG", "B_POS", "B_NEG", "AB_POS", "AB_NEG", "O_POS", "O_NEG");
 
     private final DonneurRepository donneurRepository;
     private final DonorIdentityProperties donorIdentity;
+    private final PasswordEncoder passwordEncoder;
 
     public DonneurService(
             DonneurRepository donneurRepository,
-            DonorIdentityProperties donorIdentity) {
+            DonorIdentityProperties donorIdentity,
+            PasswordEncoder passwordEncoder) {
         this.donneurRepository = donneurRepository;
         this.donorIdentity = donorIdentity;
+        this.passwordEncoder = passwordEncoder;
     }
 
     public List<DonneurResponse> getAll(String userId, String userRole) {
@@ -158,6 +167,7 @@ public class DonneurService {
                     "Donneur invalide");
         }
         String groupeSanguin = requireValidGroupeSanguin(request.groupeSanguin());
+        String motDePasse = requireValidMotDePasse(request.motDePasse());
         if (donneurRepository.findByCin(request.cin()).isPresent()) {
 
             throw new ResponseStatusException(
@@ -175,6 +185,7 @@ public class DonneurService {
         donneur.setGroupeSanguin(groupeSanguin);
         donneur.setVille(request.ville());
         donneur.setTelephone(request.telephone());
+        donneur.setMotDePasseHash(passwordEncoder.encode(motDePasse));
         donneur.setPremierDon(
                 request.premierDon() == null
                         ? Boolean.TRUE
@@ -216,7 +227,55 @@ public class DonneurService {
             donneur.setPremierDon(request.premierDon());
         }
 
+        // A blank password on update means "unchanged"; a new one is re-hashed.
+        if (request.motDePasse() != null && !request.motDePasse().isBlank()) {
+            donneur.setMotDePasseHash(
+                    passwordEncoder.encode(requireValidMotDePasse(request.motDePasse())));
+        }
+
         return toResponse(donneurRepository.save(donneur));
+    }
+
+    /**
+     * Connexion d'un donneur : le CIN sert de nom d'utilisateur, le mot de passe
+     * est comparé au hachage BCrypt stocké.
+     *
+     * <p>Un CIN inconnu, un compte sans mot de passe (donneur antérieur à cette
+     * fonctionnalité) et un mot de passe erroné donnent la même réponse 401 :
+     * rien ne distingue un CIN inexistant d'un mot de passe faux.</p>
+     */
+    public DonneurAuthentificationResponse authentifier(String cin, String motDePasse) {
+        if (cin == null || cin.isBlank()
+                || motDePasse == null || motDePasse.isEmpty()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "CIN et mot de passe obligatoires");
+        }
+
+        return donneurRepository.findByCin(cin.trim())
+                .filter(donneur -> donneur.getMotDePasseHash() != null
+                        && passwordEncoder.matches(
+                                motDePasse, donneur.getMotDePasseHash()))
+                .map(donneur -> new DonneurAuthentificationResponse(
+                        donneur.getId(), donneur.getCin()))
+                .orElseThrow(DonneurService::badCredentials);
+    }
+
+    private static ResponseStatusException badCredentials() {
+        return new ResponseStatusException(
+                HttpStatus.UNAUTHORIZED, "Identifiants invalides");
+    }
+
+    /** R — le mot de passe est obligatoire à la création et fait 8 à 72 caractères. */
+    private static String requireValidMotDePasse(String motDePasse) {
+        if (motDePasse == null
+                || motDePasse.length() < MOT_DE_PASSE_MIN
+                || motDePasse.length() > MOT_DE_PASSE_MAX) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Mot de passe obligatoire (8 a 72 caracteres)");
+        }
+        return motDePasse;
     }
 
     public void delete(Long id, String userId, String userRole) {

@@ -25,27 +25,43 @@ Design tokens: [`docs/tokens.md`](docs/tokens.md).
 | HTTP | `dio` | 5.11.1 |
 | Formatting | `intl` | 0.20.2 |
 
-The backend is consumed per feature, but every feature is now live: only the
-switches below choose between the Gateway and the local demo fixtures. The
-switch is `--dart-define=USE_MOCKS=false` plus `LIVE_FEATURES` — no screen
-changes.
+The backend is consumed per feature, and every feature is live by default: the
+build talks to the Gateway unless the demo fixtures are requested explicitly.
+The switch is `--dart-define=USE_MOCKS=true` (to go back to the fixtures) plus
+`LIVE_FEATURES` — no screen changes.
 
 ## Run
 
+The default build is the real product, so start the Docker stack first (see
+the root `README` and [`docs/live-backend-test.md`](docs/live-backend-test.md)).
+
 ```powershell
+# Stack: PostgreSQL + the four services + the Gateway on :8080
+cd D:\Study\p\SOA_Proj
+Copy-Item .env.example .env      # first time only
+docker compose up -d --build
+Invoke-RestMethod http://localhost:8080/actuator/health
+
+# App
 cd D:\Study\p\SOA_Proj\frontend
 flutter pub get
 
-# Mocks (default): no backend needed
-flutter run -d chrome --web-port=3000 --dart-define=USE_MOCKS=true
+# Web: CORS allows http://localhost:3000
+flutter run -d chrome --web-port=3000
 
-# Gateway: the whole stack must be up (Compose), CORS allows :3000
-flutter run -d chrome --web-port=3000 `
-  --dart-define=USE_MOCKS=false `
-  --dart-define=LIVE_FEATURES=donors,appointments,visits,deferrals,certificates,requests,appeals,stock `
-  --dart-define=HOSPITAL_ID=lieu-chu-hbs `
-  --dart-define=API_BASE_URL=http://localhost:8080
+# Android emulator: 10.0.2.2 is the host, so the default URL works as is
+flutter run -d emulator-5554
+
+# Physical phone on the same Wi-Fi: pass the machine's LAN address
+flutter run -d <device-id> --dart-define=API_BASE_URL=http://192.168.1.20:8080
+
+# Offline demo fixtures, no backend needed
+flutter run -d chrome --web-port=3000 --dart-define=USE_MOCKS=true
 ```
+
+Any feature can be isolated on its fixtures with
+`--dart-define=LIVE_FEATURES=...`, and `--dart-define=HOSPITAL_ID=...` overrides
+the hospital identity.
 
 Live mode opens `/login`; the JWT role decides the area and the role switcher
 becomes **Sign out**. The accounts and the full manual script are in
@@ -55,12 +71,26 @@ database (`spring-boot:run -Dspring-boot.run.useTestClasspath=true`).
 
 The login page links to donor registration. Donor registration creates a donor
 record, **not login credentials**: the Gateway currently authenticates only
-its four configured demo users (`donor`, `staff`, `hopital`, `admin`). In mock
-mode, the login form is an offline demo and accepts one of those usernames with
-any non-empty password.
+its four configured demo users (`donor`, `staff`, `hopital`, `admin`), plus a
+registered donor through its 8-digit CIN. In mock mode, the login form is an
+offline demo and accepts one of those usernames with any non-empty password.
 
-Android: `flutter run -d <device-id>`. The 1440-wide web design is the primary demo target;
-the 390-wide mobile design is the same screens through a breakpoint.
+### Android emulator
+
+The emulator reaches the host machine through `10.0.2.2`, and the app picks that
+address automatically, so no `--dart-define` is needed. Two Android settings are
+already in the project because the demo Gateway is plain HTTP:
+
+- `INTERNET` permission in `android/app/src/main/AndroidManifest.xml`;
+- `android:usesCleartextTraffic="true"` (Android 9+ blocks `http://` otherwise).
+
+In Android Studio: open the `frontend` folder, create a Flutter run
+configuration with any running emulator, start the Docker stack, then Run. From
+the terminal, `flutter devices` lists the running emulator and
+`flutter run -d emulator-5554` installs the app.
+
+The 1440-wide web design is the primary demo target; the 390-wide mobile design
+is the same screens through a breakpoint.
 
 ### Mock-to-live switch (S1-02/S1-10)
 
@@ -68,10 +98,10 @@ Both values are read at build time from `--dart-define`; no URL is compiled into
 
 | Flag | Default | Meaning |
 |---|---|---|
-| `USE_MOCKS` | `true` | Serve every call from `lib/data/mock`. |
+| `USE_MOCKS` | `false` | `true` serves every call from `lib/data/mock` (offline demo). |
 | `LIVE_FEATURES` | `donors,appointments,visits,deferrals,certificates,requests,appeals,stock` | Comma-separated features that use the Gateway when `USE_MOCKS=false`: `donors` (registration + eligibility), `appointments` (centres, slots, booking, cancel, absence), `visits` (staff board, reception, interview, collection, rest, refusal), `deferrals` (CIN lookup + record), `certificates` (list + PDF + verification), `requests` (hospital requests + compensation list), `appeals` (public appeals, hospital open/close), `stock` (levels and thresholds, read and write). |
-| `API_BASE_URL` | `http://localhost:8080` | Gateway only — never a service directly. |
-| `HOSPITAL_ID` / `HOSPITAL_NAME` | `HOP-SFX-01` / `CHU Habib Bourguiba Sfax` | Live hospital identity. In live mode `HOSPITAL_ID` must be a Don & Stock **place id** (`lieu-chu-hbs`); the Docker image and root `.env` set that, and a local live run adds `--dart-define=HOSPITAL_ID=lieu-chu-hbs`. `CENTRES_STOCK_MAPPING` maps Donneurs centre ids to places. |
+| `API_BASE_URL` | `http://10.0.2.2:8080` on Android, `http://localhost:8080` elsewhere | Gateway only — never a service directly. |
+| `HOSPITAL_ID` / `HOSPITAL_NAME` | `HOP-SFX-01` (fixtures) / `lieu-chu-hbs` (live) / `CHU Habib Bourguiba Sfax` | Hospital identity. In live mode `HOSPITAL_ID` must be a Don & Stock **place id** (`lieu-chu-hbs`); the defaults already match `.env`, and a physical-phone build can override it. `CENTRES_STOCK_MAPPING` maps Donneurs centre ids to places. |
 | `CENTRE_ID` | `1` | Live staff centre identity. |
 
 The shared client is `lib/core/network/api_client.dart` (Dio, connect/receive

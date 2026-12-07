@@ -11,6 +11,7 @@ class DonorDraft {
     required this.city,
     required this.phone,
     required this.premierDon,
+    required this.password,
   });
 
   final String fullName;
@@ -26,6 +27,10 @@ class DonorDraft {
   /// True when the donor has never given blood (rule R2, `premierDon`).
   final bool premierDon;
 
+  /// Chosen at registration; the service stores only a hash. It is what the
+  /// donor types with their CIN to sign in later, so the app never keeps it.
+  final String password;
+
   Map<String, dynamic> toJson() => {
     // The contract splits the full name into nom / prenom; the form keeps one
     // field, so the first word is the first name and the rest the last name.
@@ -38,6 +43,7 @@ class DonorDraft {
     'ville': city,
     'telephone': phone,
     'premierDon': premierDon,
+    'motDePasse': password,
   };
 
   static String _firstName(String value) => value.trim().split(' ').first;

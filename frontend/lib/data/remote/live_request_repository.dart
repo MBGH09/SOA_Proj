@@ -17,8 +17,8 @@ class LiveRequestRepository implements RequestRepository {
   LiveRequestRepository(
     this._api, {
     this.clock = const SystemClock(),
-    this.hospitalId = AppConfig.hospitalId,
-    this.hospitalName = AppConfig.hospitalName,
+    this.hospitalId = AppConfig.liveHospitalId,
+    this.hospitalName = AppConfig.liveHospitalName,
   });
 
   final DemandesApi _api;

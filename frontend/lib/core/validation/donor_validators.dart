@@ -57,6 +57,24 @@ abstract final class DonorValidators {
   static String? bloodGroup(BloodGroup? value) =>
       value == null ? 'Choose your blood group.' : null;
 
+  /// The password chosen at registration. It is what the donor types with
+  /// their CIN to sign in, so it must be at least 8 characters; the contract
+  /// and BCrypt cap it at 72.
+  static String? password(String? value) {
+    final raw = value ?? '';
+    if (raw.isEmpty) return 'Choose a password.';
+    if (raw.length < 8) return 'Use at least 8 characters.';
+    if (raw.length > 72) return 'Use 72 characters or fewer.';
+    return null;
+  }
+
+  /// The confirmation field must repeat the password exactly.
+  static String? passwordConfirmation(String? value, String? password) {
+    if ((value ?? '').isEmpty) return 'Repeat your password.';
+    if (value != password) return 'The two passwords do not match.';
+    return null;
+  }
+
   static String? city(String? value) {
     final city = value?.trim() ?? '';
     if (city.isEmpty) return 'Enter your city.';

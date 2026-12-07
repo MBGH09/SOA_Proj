@@ -1,8 +1,15 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The app calls the Gateway published by docker compose on the host
+         (10.0.2.2:8080 from the emulator), so it needs INTERNET outside the
+         debug manifest too. Android 9+ blocks plain HTTP by default; the demo
+         Gateway is http, hence cleartext is allowed. A real deployment should
+         serve the Gateway over HTTPS and drop usesCleartextTraffic. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
         android:label="National Blood Network"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:usesCleartextTraffic="true">
         <activity
             android:name=".MainActivity"
             android:exported="true"

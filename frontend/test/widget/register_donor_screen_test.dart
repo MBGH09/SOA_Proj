@@ -1,4 +1,5 @@
 import 'package:blood_network/app/theme/app_theme.dart';
+import 'package:blood_network/core/config/app_config.dart';
 import 'package:blood_network/core/errors/api_error.dart';
 import 'package:blood_network/features/donor/presentation/providers/donor_providers.dart';
 import 'package:blood_network/features/donor/presentation/screens/register_donor_screen.dart';
@@ -33,6 +34,11 @@ Future<FakeDonorRepository> _pump(
         builder: (context, state) =>
             const Scaffold(body: Center(child: Text('check eligibility'))),
       ),
+      GoRoute(
+        path: '/login',
+        builder: (context, state) =>
+            const Scaffold(body: Center(child: Text('sign in page'))),
+      ),
     ],
   );
 
@@ -60,6 +66,8 @@ Future<void> _fillValidForm(WidgetTester tester, {String cin = '09123456'}) asyn
   await tester.enterText(find.byType(TextField).at(3), '62');
   await tester.enterText(find.byType(TextField).at(4), 'Sfax');
   await tester.enterText(find.byType(TextField).at(5), '92 445 210');
+  await tester.enterText(find.byType(TextField).at(6), 'motdepasse');
+  await tester.enterText(find.byType(TextField).at(7), 'motdepasse');
 
   await tester.tap(find.text('Select')); // blood group menu
   await tester.pumpAndSettle();
@@ -81,6 +89,8 @@ void main() {
     expect(find.text('Choose your blood group.'), findsOneWidget);
     expect(find.text('Enter your city.'), findsOneWidget);
     expect(find.text('Enter your phone number.'), findsOneWidget);
+    expect(find.text('Choose a password.'), findsOneWidget);
+    expect(find.text('Repeat your password.'), findsOneWidget);
   });
 
   testWidgets('a duplicate CIN is reported on the field', (tester) async {
@@ -106,7 +116,7 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('a valid form registers and moves to eligibility', (
+  testWidgets('a valid form registers and sends the donor to the next step', (
     tester,
   ) async {
     final repository = await _pump(tester);
@@ -116,7 +126,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(repository.registerCalls, 1);
-    expect(find.text('check eligibility'), findsOneWidget);
+    // Mock mode keeps the donor locally and opens eligibility directly; live
+    // registration creates the record, then the donor signs in with the CIN.
+    expect(
+      find.text(AppConfig.useMocks ? 'check eligibility' : 'sign in page'),
+      findsOneWidget,
+    );
 
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();

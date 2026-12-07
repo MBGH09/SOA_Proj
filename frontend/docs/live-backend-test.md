@@ -93,7 +93,9 @@ Invoke-RestMethod http://localhost:8080/actuator/health
 
 The `.env.example` values are enough for a local demo: the four demo passwords
 are `change-me` and `JWT_SECRET` is long enough for the Gateway. If you change a
-`DEMO_*_PASSWORD`, use the new value on the login page.
+`DEMO_*_PASSWORD`, use the new value on the login page. These passwords cover
+the four demo accounts only; a donor registered from the app signs in with its
+CIN and the password it chose (stored as a BCrypt hash by `service-donneurs`).
 
 The stock levels come from the gRPC stream of `service-don-stock`; the images
 must be rebuilt after a pull (`--build`).
@@ -169,18 +171,46 @@ Invoke-RestMethod -Uri 'http://localhost:8080/api/v1/stock/niveaux' -Headers $he
 
 ## 3. Run the frontend
 
+The build is live by default (`USE_MOCKS=false`, full `LIVE_FEATURES`), so only
+the platform address changes:
+
 ```powershell
 cd D:\Study\p\SOA_Proj\frontend
 flutter pub get
-flutter run -d chrome --web-port=3000 `
-  --dart-define=USE_MOCKS=false `
-  --dart-define=HOSPITAL_ID=lieu-chu-hbs `
-  --dart-define=API_BASE_URL=http://localhost:8080
+
+# Web demo (CORS allows :3000)
+flutter run -d chrome --web-port=3000
+
+# Android emulator: the app defaults to http://10.0.2.2:8080
+flutter run -d emulator-5554
+
+# Physical phone on the same Wi-Fi (replace with the host's address)
+flutter run -d <device-id> --dart-define=API_BASE_URL=http://192.168.1.20:8080
 ```
 
-`LIVE_FEATURES` defaults to the full list, so no extra flag is needed.
-`--web-port=3000` is required: the Gateway's default CORS origin is
-`http://localhost:3000`.
+`--web-port=3000` is required for the browser: the Gateway's default CORS
+origin is `http://localhost:3000`. `HOSPITAL_ID` already defaults to
+`lieu-chu-hbs`, so the hospital token and the request payload agree; override it
+only when the `.env` maps another place. Add `--dart-define=USE_MOCKS=true` to
+run the offline fixtures instead.
+
+### 3.1 Android emulator
+
+- Start the Docker stack first (`docker compose up -d --build`) and check
+  `http://localhost:8080/actuator/health` on the host.
+- The emulator is a separate device: `localhost` is the phone itself, and
+  `10.0.2.2` is the host. `AppConfig.apiBaseUrl` picks `10.0.2.2:8080` on
+  Android automatically.
+- The main manifest has the `INTERNET` permission and
+  `android:usesCleartextTraffic="true"`; without the second one Android 9+
+  refuses plain `http://` and every screen shows its 503/504 error state.
+- Android Studio: open the `frontend` folder, pick a running emulator (Device
+  Manager → any API 34 image), press Run. Terminal equivalent:
+  `flutter devices` then `flutter run -d emulator-5554`.
+- Sign in with `donor`, `staff`, `hopital` or `admin` and `change-me` (the
+  `.env.example` password) once the stack is up. A donor you registered in the
+  app signs in with its 8-digit CIN as username and the password chosen at
+  sign-up — not with `change-me`.
 
 In this mode `/login` is the only entry point. The JWT `role` claim chooses the
 area, and a signed-in role may only open its own branch (admin keeps the full
@@ -194,16 +224,17 @@ demo). The role switcher is replaced by **Sign out**.
 | `staff` | `change-me` | `/centre/today` | visits board, reception, interview, collection, rest, CIN lookup, slots |
 | `hopital` | `change-me` | `/hospital/requests` | requests, compensation list, appeals, stock |
 | `admin` | `change-me` | `/admin/thresholds` | stock levels and **threshold save** |
-| 8-digit CIN | `change-me` | `/donor/appeals` | a registered donor (demo auth): eligibility and booking; stock is not available to donors |
+| 8-digit CIN | chosen at sign-up | `/donor/appeals` | a registered donor (own password, verified by Donneurs): eligibility and booking; stock is not available to donors |
 
 ## 5. Demo scenarios D1–D7
 
 ### D1 — Donor registers, books, the four steps, certificate, stock rises
 
 1. Sign in as `donor`, open **Register** (`/donor/register`): unique 8-digit
-   CIN, date of birth between 18 and 70, at least 50 kg. Live registration
-   signs you out and returns to `/login` with the CIN filled in; sign in again
-   with that CIN and the donor demo password to act as the new donor.
+   CIN, date of birth between 18 and 70, at least 50 kg, and a password of 8+
+   characters. Live registration signs you out and returns to `/login` with the
+   CIN filled in; sign in again with that CIN and the password you chose to act
+   as the new donor.
 2. **Book** (`/donor/book`): pick a centre and a slot in the next seven days.
    The booking sends `canal = EN_LIGNE` and appears under `/donor/appointments`.
 3. Sign in as `staff`; open **Today** (`/centre/today`). The booked donor is in

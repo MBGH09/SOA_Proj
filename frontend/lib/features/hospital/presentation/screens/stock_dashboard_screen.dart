@@ -7,10 +7,10 @@ import 'package:go_router/go_router.dart';
 import '../../../../app/theme/tokens/color_tokens.dart';
 import '../../../../app/theme/tokens/spacing_tokens.dart';
 import '../../../../app/theme/tokens/typography_tokens.dart';
+import '../../../../core/config/app_config.dart';
 import '../../../../core/errors/api_error.dart';
 import '../../../../core/format/formatters.dart';
 import '../../../../core/providers/core_providers.dart';
-import '../../../../data/mock/mock_request_repository.dart';
 import '../../../../data/models/stock_level.dart';
 import '../../../../data/remote/live_stock_repository.dart';
 import '../../../../shared/widgets/app_badge.dart';
@@ -35,7 +35,7 @@ class StockDashboardScreen extends ConsumerStatefulWidget {
 }
 
 class _StockDashboardScreenState extends ConsumerState<StockDashboardScreen> {
-  String _siteId = hospitalId;
+  String _siteId = AppConfig.stockSiteId;
   StreamSubscription<void>? _stockSubscription;
   Timer? _pollTimer;
 
@@ -79,11 +79,27 @@ class _StockDashboardScreenState extends ConsumerState<StockDashboardScreen> {
     });
   }
 
+  /// When the configured place is not one this repository serves (the fixtures
+  /// only know `HOP-SFX-01`, a live service only its own places), open the
+  /// first available place instead of showing a permanent error.
+  void _selectExistingSite(List<StockSite> places) {
+    if (places.isEmpty || places.any((place) => place.id == _siteId)) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      setState(() => _siteId = places.first.id);
+      _connectStockStream();
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= AppBreakpoints.wide;
     final variant = GoRouterState.of(context).uri.queryParameters['state'];
     final sites = ref.watch(stockSitesProvider);
+    _selectExistingSite(switch (sites) {
+      AsyncData(:final value) => value,
+      _ => const <StockSite>[],
+    });
     final snapshot = ref.watch(
       stockSnapshotProvider((siteId: _siteId, variant: variant)),
     );

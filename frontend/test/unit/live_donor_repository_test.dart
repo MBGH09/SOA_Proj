@@ -20,6 +20,7 @@ void main() {
     city: 'Sfax',
     phone: '+21692445210',
     premierDon: premierDon,
+    password: 'motdepasse',
   );
 
   test('register maps the contract donor and remembers its id', () async {
@@ -29,6 +30,7 @@ void main() {
         expect(body['groupeSanguin'], 'O_POS');
         expect(body['nom'], 'Ben Salah');
         expect(body['prenom'], 'Amira');
+        expect(body['motDePasse'], 'motdepasse');
         return {
           'id': 7,
           'nom': 'Ben Salah',

@@ -19,6 +19,8 @@ import com.service_donneurs.repository.DonneurRepository;
 import com.service_donneurs.repository.RendezVousRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.server.ResponseStatusException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -38,7 +40,7 @@ class TeamLeadReviewFixesTest {
         when(donneurRepository.findByCin("12345678")).thenReturn(Optional.empty());
         when(donneurRepository.save(any(Donneur.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
-        DonneurService service = new DonneurService(donneurRepository, donorIdentity());
+        DonneurService service = new DonneurService(donneurRepository, donorIdentity(), passwordEncoder());
 
         service.create(new DonneurRequest(
                 "12345678",
@@ -49,7 +51,8 @@ class TeamLeadReviewFixesTest {
                 "A_POS",
                 "Tunis",
                 null,
-                null));
+                null,
+                "motdepasse"));
 
         verify(donneurRepository).save(org.mockito.ArgumentMatchers.argThat(
                 donneur -> Boolean.TRUE.equals(donneur.getPremierDon())));
@@ -64,7 +67,7 @@ class TeamLeadReviewFixesTest {
         when(donneurRepository.findById(1L)).thenReturn(Optional.of(donneur));
         when(donneurRepository.save(any(Donneur.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
-        DonneurService service = new DonneurService(donneurRepository, donorIdentity());
+        DonneurService service = new DonneurService(donneurRepository, donorIdentity(), passwordEncoder());
 
         service.update(1L, new DonneurRequest(
                 "12345678",
@@ -74,6 +77,7 @@ class TeamLeadReviewFixesTest {
                 60,
                 "A_POS",
                 "Tunis",
+                null,
                 null,
                 null), "donor", "DONOR");
 
@@ -87,7 +91,7 @@ class TeamLeadReviewFixesTest {
         Donneur donneur = new Donneur();
         donneur.setId(2L);
         when(donneurRepository.findById(2L)).thenReturn(Optional.of(donneur));
-        DonneurService service = new DonneurService(donneurRepository, donorIdentity());
+        DonneurService service = new DonneurService(donneurRepository, donorIdentity(), passwordEncoder());
 
         ResponseStatusException exception = assertThrows(
                 ResponseStatusException.class,
@@ -99,6 +103,7 @@ class TeamLeadReviewFixesTest {
                         60,
                         "A_POS",
                         "Tunis",
+                        null,
                         null,
                         null), "donor", "DONOR"));
 
@@ -114,7 +119,7 @@ class TeamLeadReviewFixesTest {
         when(donneurRepository.findById(2L)).thenReturn(Optional.of(donneur));
         when(donneurRepository.save(any(Donneur.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
-        DonneurService service = new DonneurService(donneurRepository, donorIdentity());
+        DonneurService service = new DonneurService(donneurRepository, donorIdentity(), passwordEncoder());
 
         service.update(2L, new DonneurRequest(
                 "12345678",
@@ -124,6 +129,7 @@ class TeamLeadReviewFixesTest {
                 60,
                 "A_POS",
                 "Tunis",
+                null,
                 null,
                 null), "staff", "STAFF_CENTRE");
 
@@ -136,7 +142,7 @@ class TeamLeadReviewFixesTest {
         Donneur donneur = new Donneur();
         donneur.setId(2L);
         when(donneurRepository.findById(2L)).thenReturn(Optional.of(donneur));
-        DonneurService service = new DonneurService(donneurRepository, donorIdentity());
+        DonneurService service = new DonneurService(donneurRepository, donorIdentity(), passwordEncoder());
 
         ResponseStatusException exception = assertThrows(
                 ResponseStatusException.class,
@@ -218,5 +224,9 @@ class TeamLeadReviewFixesTest {
         identity.setDemoDonorSubject("donor");
         identity.setDemoDonorId(1L);
         return identity;
+    }
+
+    private static PasswordEncoder passwordEncoder() {
+        return new BCryptPasswordEncoder();
     }
 }

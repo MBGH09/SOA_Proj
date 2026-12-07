@@ -1,5 +1,7 @@
 package com.service_donneurs.controller;
 
+import com.service_donneurs.dto.DonneurAuthentificationRequest;
+import com.service_donneurs.dto.DonneurAuthentificationResponse;
 import com.service_donneurs.dto.DonneurPage;
 import com.service_donneurs.dto.DonneurRequest;
 import com.service_donneurs.dto.DonneurResponse;
@@ -54,6 +56,19 @@ public DonneurResponse create(
 
     return donneurService.create(request);
 }
+
+    /**
+     * Connexion d'un donneur (usage interne, appelé par le Gateway). Le CIN tient
+     * lieu de nom d'utilisateur et le mot de passe est vérifié ici, dans le
+     * service qui possède le hachage. Répond 401 sur CIN inconnu ou mot de passe
+     * incorrect.
+     */
+    @PostMapping("/authentification")
+    public DonneurAuthentificationResponse authentifier(
+            @RequestBody DonneurAuthentificationRequest request) {
+
+        return donneurService.authentifier(request.cin(), request.motDePasse());
+    }
 
     @PutMapping("/{id}")
     public DonneurResponse update(

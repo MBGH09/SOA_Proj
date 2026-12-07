@@ -1,7 +1,6 @@
 package tn.iit.blood.gateway.security;
 
 import java.time.Duration;
-import java.util.List;
 import java.util.Map;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -19,12 +18,13 @@ import reactor.core.publisher.Mono;
 import reactor.netty.http.client.HttpClient;
 
 /**
- * Resolves a donor CIN to its id for the donor login.
+ * Verifies a registered donor's credentials for the donor login.
  *
  * <p>The Gateway authenticates the four demo users locally. A registered donor
- * has no credentials yet (gap 7): for the demo, any existing donor may sign in
- * with its 8-digit CIN and the configured donor password. The resolution calls
- * Donneurs directly, with the internal headers the service expects.</p>
+ * signs in with its 8-digit CIN and the password chosen at registration: the
+ * password is checked against the BCrypt hash stored by Donneurs, which owns
+ * the data. The Gateway never receives a hash. The calls go to Donneurs
+ * directly, with the internal headers the service expects.</p>
  */
 @Component
 public class DonneursDirectoryClient {
@@ -45,26 +45,30 @@ public class DonneursDirectoryClient {
     }
 
     /**
-     * @return the donor id, or empty when no donor has this CIN
+     * Checks a donor CIN and password against the hash stored by Donneurs.
+     *
+     * <p>A 401 (unknown CIN or wrong password) maps to an empty result so the
+     * caller answers a single, uniform error and cannot tell the two cases
+     * apart.</p>
+     *
+     * @return the donor id, or empty when the credentials are not valid
      * @throws ResponseStatusException 503 when Donneurs cannot answer
      */
-    public Mono<Long> findDonorIdByCin(String cin) {
-        return webClient.get()
-                .uri(uri -> uri.path("/api/v1/donneurs")
-                        .queryParam("cin", cin)
-                        .queryParam("size", 1)
-                        .build())
+    public Mono<Long> authenticate(String cin, String password) {
+        return webClient.post()
+                .uri("/api/v1/donneurs/authentification")
                 .header("X-User-Id", "gateway")
                 .header("X-User-Role", "ADMIN")
+                .header("Content-Type", "application/json")
+                .bodyValue(Map.of("cin", cin, "motDePasse", password))
                 .retrieve()
-                .bodyToMono(new ParameterizedTypeReference<List<Map<String, Object>>>() {
+                .bodyToMono(new ParameterizedTypeReference<Map<String, Object>>() {
                 })
-                .flatMap(donors -> {
-                    if (donors.isEmpty()) {
-                        return Mono.empty();
-                    }
-                    Object id = donors.get(0).get("id");
-                    return id instanceof Number number ? Mono.just(number.longValue()) : Mono.empty();
+                .flatMap(payload -> {
+                    Object id = payload.get("id");
+                    return id instanceof Number number
+                            ? Mono.just(number.longValue())
+                            : Mono.empty();
                 })
                 .onErrorMap(WebClientRequestException.class, error -> new ResponseStatusException(
                         HttpStatus.SERVICE_UNAVAILABLE,

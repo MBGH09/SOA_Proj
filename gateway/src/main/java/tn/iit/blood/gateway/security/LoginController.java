@@ -23,7 +23,10 @@ import java.util.UUID;
  *
  * <p>Compare les identifiants aux quatre utilisateurs de demonstration
  * configures par variables d'environnement, puis renvoie un JWT signe en
- * HS256 valable une heure. Aucun mot de passe n'est stocke dans le depot.</p>
+ * HS256 valable une heure. Un donneur enregistre se connecte avec son CIN
+ * (8 chiffres) comme nom d'utilisateur et le mot de passe choisi a
+ * l'inscription : Donneurs verifie ce mot de passe contre le hachage qu'il
+ * detient, le Gateway ne stocke donc aucun mot de passe de donneur.</p>
  *
  * <p>Les erreurs passent par le gestionnaire JSON de S2-06 : 401 pour des
  * identifiants invalides, 400 pour une requete incomplete.</p>
@@ -81,14 +84,12 @@ public class LoginController {
             return Mono.just(new LoginResponse(token));
         }
 
-        // A registered donor signs in with its 8-digit CIN and the configured
-        // donor password. The token subject is the donor id, which Donneurs
-        // already resolves for every donor-scoped call.
-        Optional<DemoUser> donor = demoUsers.donor();
-        if (donor.isPresent()
-                && username.matches("\\d{8}")
-                && passwordMatches(request.password(), donor.get().password())) {
-            return directory.findDonorIdByCin(username)
+        // A registered donor signs in with its 8-digit CIN as username and the
+        // password chosen at registration. Donneurs checks the password against
+        // the hash it owns; the token subject is the donor id, which every
+        // donor-scoped call already resolves.
+        if (username.matches("\\d{8}")) {
+            return directory.authenticate(username, request.password())
                     .map(donorId -> {
                         String token = tokens.issueToken(
                                 String.valueOf(donorId), UserRoles.DONOR);

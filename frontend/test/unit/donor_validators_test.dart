@@ -87,6 +87,26 @@ void main() {
     expect(DonorValidators.city('Sfax'), isNull);
   });
 
+  group('password', () {
+    test('requires at least 8 characters', () {
+      expect(DonorValidators.password(''), isNotNull);
+      expect(DonorValidators.password('court'), isNotNull);
+      expect(DonorValidators.password('motdepasse'), isNull);
+    });
+
+    test('the confirmation must match', () {
+      expect(
+        DonorValidators.passwordConfirmation('motdepasse', 'motdepasse'),
+        isNull,
+      );
+      expect(
+        DonorValidators.passwordConfirmation('motdepasse', 'autre'),
+        isNotNull,
+      );
+      expect(DonorValidators.passwordConfirmation('', 'motdepasse'), isNotNull);
+    });
+  });
+
   test('blood group codes round-trip', () {
     expect(BloodGroup.fromCode('AB−'), BloodGroup.abNeg);
     expect(BloodGroup.fromCode('O+'), BloodGroup.oPos);

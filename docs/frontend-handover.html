@@ -1,0 +1,1052 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Frontend Handover — National Blood Network</title>
+<style>
+  @page { size: A4; margin: 16mm 14mm 20mm 14mm; }
+
+  :root {
+    --ink: #1B1815;
+    --muted: #655F58;
+    --line: #D9D3CB;
+    --soft: #F2EFEA;
+    --paper: #FAF8F5;
+    --accent: #C0262D;
+    --ok: #2E6A45;
+    --warn: #8F5C0E;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body { margin: 0; padding: 0; }
+
+  body {
+    font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    font-size: 9.8pt;
+    line-height: 1.45;
+    color: var(--ink);
+    background: var(--paper);
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  h1, h2, h3, h4 {
+    margin: 0;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  h1 { font-size: 25pt; line-height: 1.1; }
+  h2 { font-size: 15pt; margin: 0 0 3mm 0; }
+  h3 { font-size: 11.4pt; margin: 6mm 0 2mm 0; }
+  h4 { font-size: 10pt; margin: 4mm 0 1.5mm 0; }
+
+  p { margin: 0 0 2.6mm 0; }
+
+  code, .mono {
+    font-family: "Cascadia Console", Consolas, "Courier New", monospace;
+    font-size: 8.7pt;
+    background: var(--soft);
+    padding: 0.3mm 1.2mm;
+    border-radius: 1mm;
+  }
+
+  pre {
+    font-family: "Cascadia Console", Consolas, "Courier New", monospace;
+    font-size: 8.4pt;
+    line-height: 1.4;
+    background: var(--soft);
+    border-left: 1.2mm solid var(--accent);
+    padding: 2.5mm 3mm;
+    margin: 2mm 0 3mm 0;
+    white-space: pre-wrap;
+    border-radius: 0 1.5mm 1.5mm 0;
+  }
+
+  pre code { background: none; padding: 0; font-size: 8.4pt; }
+
+  ul, ol { margin: 0 0 2.6mm 0; padding-left: 5.5mm; }
+  li { margin-bottom: 1.1mm; }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 2mm 0 3.5mm 0;
+    font-size: 8.8pt;
+    break-inside: auto;
+  }
+
+  thead { display: table-header-group; }
+  tr { break-inside: avoid; page-break-inside: avoid; }
+
+  th {
+    text-align: left;
+    background: #EBE7E1;
+    font-weight: 650;
+    padding: 1.7mm 2mm;
+    border-bottom: 0.4mm solid var(--line);
+    vertical-align: bottom;
+  }
+
+  td {
+    padding: 1.6mm 2mm;
+    border-bottom: 0.25mm solid #E9E4DE;
+    vertical-align: top;
+  }
+
+  tr:nth-child(even) td { background: #FCFBF9; }
+
+  .page { break-before: page; page-break-before: always; }
+
+  /* ---------- cover ---------- */  .cover {
+    min-height: 252mm;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    page-break-after: always;
+    break-after: page;
+  }
+
+  .cover-top { display: flex; align-items: center; gap: 3mm; }
+
+  .drop {
+    width: 13mm; height: 13mm;
+    background: var(--accent);
+    border-radius: 50% 50% 50% 8%;
+    transform: rotate(45deg);
+    flex: 0 0 auto;
+  }
+
+  .org { font-size: 9pt; letter-spacing: 0.22em; text-transform: uppercase; color: var(--muted); }
+
+  .cover h1 { font-size: 34pt; margin: 6mm 0 3mm 0; }
+
+  .lede { font-size: 13pt; color: var(--muted); max-width: 150mm; line-height: 1.35; }
+
+  .rule { height: 1.4mm; background: var(--accent); width: 38mm; margin: 8mm 0; }
+
+  .meta {
+    display: grid;
+    grid-template-columns: 34mm 1fr;
+    gap: 1.6mm 3mm;
+    font-size: 9.2pt;
+    border-top: 0.3mm solid var(--line);
+    padding-top: 4mm;
+  }
+
+  .meta dt { color: var(--muted); }
+  .meta dd { margin: 0; font-weight: 500; }
+
+  .cover-foot { font-size: 8.6pt; color: var(--muted); }
+
+  /* ---------- components ---------- */
+  section {
+    break-before: page;
+    page-break-before: always;
+  }
+
+  section.cover {
+    break-before: auto;
+    page-break-before: auto;
+  }
+
+  .kicker {
+    font-size: 8.2pt;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--accent);
+    font-weight: 700;
+    margin-bottom: 2mm;
+    padding-top: 2.5mm;
+    border-top: 0.6mm solid var(--accent);
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .lead { font-size: 10.6pt; color: var(--muted); margin-bottom: 4mm; }
+
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; }
+  .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 3.5mm; }
+
+  .card {
+    background: #FFFFFF;
+    border: 0.3mm solid var(--line);
+    border-radius: 2mm;
+    padding: 3.2mm 3.6mm;
+    page-break-inside: avoid;
+  }
+
+  .card h4 { margin-top: 0; }
+
+  .stat { font-size: 20pt; font-weight: 700; line-height: 1; }
+  .stat-label { font-size: 8.2pt; color: var(--muted); margin-top: 1.2mm; }
+
+  .note {
+    border-left: 1.2mm solid var(--warn);
+    background: #F6EEDC;
+    padding: 2.6mm 3mm;
+    margin: 2.5mm 0 3.5mm 0;
+    font-size: 9.1pt;
+    border-radius: 0 1.5mm 1.5mm 0;
+    page-break-inside: avoid;
+  }
+
+  .note.bad { border-left-color: var(--accent); background: #F7E5E5; }
+  .note.good { border-left-color: var(--ok); background: #E3EEE7; }
+
+  .pill {
+    display: inline-block;
+    font-size: 7.8pt;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    padding: 0.5mm 2mm;
+    border-radius: 6mm;
+    background: var(--soft);
+    color: var(--ink);
+    border: 0.25mm solid var(--line);
+  }
+
+  .pill.red { background: #F7E5E5; color: #8E2026; border-color: #E8C4C4; }
+  .pill.green { background: #E3EEE7; color: var(--ok); border-color: #C4DCCB; }
+  .pill.amber { background: #F6EEDC; color: var(--warn); border-color: #E4D3AE; }
+
+  .flow {
+    display: flex;
+    align-items: stretch;
+    gap: 2mm;
+    margin: 3mm 0 4mm 0;
+    page-break-inside: avoid;
+  }
+
+  .flow .node {
+    flex: 1;
+    background: #FFFFFF;
+    border: 0.3mm solid var(--line);
+    border-radius: 2mm;
+    padding: 2.4mm 2.6mm;
+    font-size: 8.4pt;
+  }
+
+  .flow .node b { display: block; font-size: 9pt; margin-bottom: 0.8mm; }
+
+  .flow .arrow {
+    align-self: center;
+    color: var(--accent);
+    font-size: 14pt;
+    font-weight: 700;
+    flex: 0 0 auto;
+  }
+
+  .flow .split { display: flex; flex-direction: column; gap: 2mm; flex: 1.15; }
+  .flow .split .node { flex: 0 0 auto; }
+
+  .toc { font-size: 10pt; }
+  .toc li { margin-bottom: 1.6mm; }
+  .toc .n { color: var(--accent); font-weight: 700; display: inline-block; width: 8mm; }
+
+  .inside { margin-top: 12mm; }
+
+  .inside > h4 {
+    font-size: 8.2pt;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin: 0 0 3mm 0;
+  }
+
+  .toc-list {
+    columns: 2;
+    column-gap: 10mm;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    font-size: 9.4pt;
+  }
+
+  .toc-list li {
+    margin: 0 0 2.2mm 0;
+    break-inside: avoid;
+    page-break-inside: avoid;
+    border-bottom: 0.25mm dotted var(--line);
+    padding-bottom: 1.6mm;
+  }
+
+  .toc-list .n {
+    color: var(--accent);
+    font-weight: 700;
+    display: inline-block;
+    width: 7mm;
+  }
+
+  .small { font-size: 8.4pt; color: var(--muted); }
+
+  .keep { page-break-inside: avoid; }
+
+  table.compact { font-size: 8.3pt; margin-top: 1.5mm; }
+  table.compact td { padding: 1.05mm 2mm; }
+  table.compact th { padding: 1.3mm 2mm; }
+
+  ol.tight li { margin-bottom: 0.7mm; }
+
+  .tag-row { margin: 1mm 0 3mm 0; }
+</style>
+</head>
+<body>
+
+<!-- ============================ COVER ============================ -->
+<section class="cover">
+  <div>
+    <div class="cover-top">
+      <div class="drop"></div>
+      <div class="org">National Blood Network · SOA project</div>
+    </div>
+
+    <h1>Flutter Frontend</h1>
+    <div class="rule"></div>
+    <p class="lede">
+      What I built, how it talks to the four backend services, and how every
+      one of you can run, demo and extend it.
+    </p>
+
+    <div class="inside">
+      <h4>Inside</h4>
+      <ul class="toc-list">
+        <li><span class="n">01</span>The 60-second version</li>
+        <li><span class="n">02</span>Stack and structure</li>
+        <li><span class="n">03</span>Architecture, layer by layer</li>
+        <li><span class="n">04</span>Roles and landing areas</li>
+        <li><span class="n">05</span>The route map</li>
+        <li><span class="n">06</span>Five end-to-end flows</li>
+        <li><span class="n">07</span>Every call the app makes</li>
+        <li><span class="n">08</span>Build-time configuration</li>
+        <li><span class="n">09</span>When things go wrong</li>
+        <li><span class="n">10</span>Business rules in the UI</li>
+        <li><span class="n">11</span>How it is verified</li>
+        <li><span class="n">12</span>Run it and demo it</li>
+        <li><span class="n">13</span>Troubleshooting</li>
+        <li><span class="n">14</span>Quick reference</li>
+      </ul>
+    </div>
+  </div>
+
+  <div>
+    <dl class="meta">
+      <dt>Prepared for</dt><dd>The six members of the project team</dd>
+      <dt>Prepared by</dt><dd>Frontend workstream (Flutter)</dd>
+      <dt>Repository</dt><dd>SOA_Proj — <span class="mono">frontend/</span></dd>
+      <dt>Branch</dt><dd><span class="mono">feature/final</span></dd>
+      <dt>Stack</dt><dd>Flutter 3.44.4 · Dart 3.12.2 · Riverpod 3.5 · go_router 18.1 · Dio 5.11</dd>
+      <dt>Backend</dt><dd>Gateway REST :8080 · Donneurs REST :8081 · Demandes REST :8082 · Don &amp; Stock gRPC :9090 · CNTS SOAP :8084</dd>
+      <dt>Date</dt><dd>December 2026</dd>
+    </dl>
+    <p class="cover-foot" style="margin-top:6mm">
+      Every screen is live against the Docker stack. The demo fixtures are still
+      there for a backend-free presentation, behind one build flag.
+    </p>
+  </div>
+</section>
+
+<!-- ============================ 1 ============================ -->
+<section>
+  <div class="kicker">01 · Read this first</div>
+  <h2>The 60-second version</h2>
+
+  <p class="lead">
+    The frontend is one Flutter codebase that renders two layouts — a 1440-wide
+    desktop/web shell and a 390-wide mobile shell — for four roles, and calls
+    only the API Gateway. Business rules live on the server; the app validates
+    for instant feedback and then shows what the service decided.
+  </p>
+
+  <div class="grid3">
+    <div class="card">
+      <div class="stat">21</div>
+      <div class="stat-label">routed screens<br>(login + 20 feature screens)</div>
+    </div>
+    <div class="card">
+      <div class="stat">4</div>
+      <div class="stat-label">roles from the JWT:<br>donor, centre, hospital, admin</div>
+    </div>
+    <div class="card">
+      <div class="stat">256</div>
+      <div class="stat-label">tests passing<br>(46 files: 26 unit, 20 widget)</div>
+    </div>
+  </div>
+
+  <h3>Five things to remember</h3>
+  <ol>
+    <li><b>One client, one door.</b> Every request goes through <span class="mono">ApiClient</span> (Dio, 5 s connect / 15 s receive timeout, bearer token) to the Gateway. No screen calls a service directly, no URL or port is hard-coded in a screen.</li>
+    <li><b>Live is the default now.</b> <span class="mono">USE_MOCKS</span> defaults to <span class="mono">false</span>. The app opens on <span class="mono">/login</span>, and the JWT <span class="mono">role</span> claim decides which area you see. Add <span class="mono">--dart-define=USE_MOCKS=true</span> for the offline demo.</li>
+    <li><b>Android emulator just works.</b> The app targets <span class="mono">http://10.0.2.2:8080</span> on Android (the host machine as seen from the emulator), <span class="mono">localhost:8080</span> elsewhere. The manifest has INTERNET and allows cleartext HTTP for the demo Gateway.</li>
+    <li><b>Run the backend, then the app.</b> <span class="mono">docker compose up -d --build gateway</span> starts the four services and their databases (not the web container); then press Run in Android Studio.</li>
+    <li><b>Tests are the safety net.</b> <span class="mono">flutter analyze</span> + <span class="mono">flutter test</span> must stay green before a PR; provider overrides mean no test touches the network.</li>
+  </ol>
+
+  <h3>What is live today</h3>
+  <table>
+    <thead><tr><th style="width:26%">Area</th><th style="width:40%">Backed by</th><th>Notes</th></tr></thead>
+    <tbody>
+      <tr><td>Donor self-service</td><td>Donneurs + Gateway auth</td><td>register, eligibility, book/move/cancel, certificates, appeals</td></tr>
+      <tr><td>Centre staff</td><td>Donneurs (dons, creneaux, ajournements)</td><td>day agenda, board, the four visit steps, slots, deferrals</td></tr>
+      <tr><td>Hospital</td><td>Demandes (+ Don &amp; Stock via gRPC behind it)</td><td>requests, compensation certificates, appeals, stock board</td></tr>
+      <tr><td>Admin</td><td>Demandes stock</td><td>stock levels, thresholds save</td></tr>
+      <tr><td>Certificates</td><td>Donneurs</td><td>list, PDF download, public verification</td></tr>
+    </tbody>
+  </table>
+
+  <div class="note good">
+    <b>Definition of done for the frontend:</b> the screen is routed, it reads or
+    writes through a repository, loading / empty / error states exist, the rule
+    it displays comes from the contract, the widget test covers the happy path,
+    and <span class="mono">flutter analyze</span> and <span class="mono">flutter test</span> are green.
+  </div>
+</section>
+
+<!-- ============================ 2 ============================ -->
+<section class="page">
+  <div class="kicker">02 · Stack and structure</div>
+  <h2>What the app is built with</h2>
+
+  <table>
+    <thead><tr><th style="width:22%">Concern</th><th style="width:26%">Choice</th><th>Why</th></tr></thead>
+    <tbody>
+      <tr><td>UI</td><td>Flutter / Material 3</td><td>One codebase, two layouts from a breakpoint; web build for the projector, mobile build for the phone.</td></tr>
+      <tr><td>State</td><td>flutter_riverpod 3.5</td><td>Providers are overridable, so every screen and repository is testable without a server.</td></tr>
+      <tr><td>Routing</td><td>go_router 18.1</td><td>Declarative routes, one redirect that enforces the role matrix, deep links per screen.</td></tr>
+      <tr><td>HTTP</td><td>Dio 5.11</td><td>Timeouts, intercept-free central error mapping, byte downloads for the certificate PDF.</td></tr>
+      <tr><td>Formatting</td><td>intl 0.20</td><td>Dates and relative time in the four language-neutral formats used by the design.</td></tr>
+      <tr><td>Design</td><td>Tokens in <span class="mono">app/theme/tokens/</span></td><td>One palette, one spacing scale, one type scale — a screen never invents a colour.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Where the code lives</h3>
+  <table>
+    <thead><tr><th style="width:24%">Folder</th><th>Responsibility</th></tr></thead>
+    <tbody>
+      <tr><td class="mono">lib/app/</td><td>Application shell: <span class="mono">BloodNetworkApp</span>, router and redirects, theme and design tokens.</td></tr>
+      <tr><td class="mono">lib/core/</td><td>Cross-cutting: <span class="mono">AppConfig</span> (all build-time switches), <span class="mono">ApiClient</span>, auth API and session, errors, time, validators, session state.</td></tr>
+      <tr><td class="mono">lib/data/</td><td>Models (one per contract resource), repository interfaces, <span class="mono">remote/</span> (live HTTP implementations), <span class="mono">mock/</span> (fixtures + in-memory repositories).</td></tr>
+      <tr><td class="mono">lib/features/</td><td>One folder per role — <span class="mono">donor</span>, <span class="mono">centre</span>, <span class="mono">hospital</span>, <span class="mono">admin</span>, <span class="mono">auth</span> — each with <span class="mono">presentation/screens</span> and <span class="mono">providers</span>.</td></tr>
+      <tr><td class="mono">lib/shared/</td><td>Reusable widgets (cards, buttons, tables, chips, states) and the responsive shell: rail on wide, bottom bar on mobile.</td></tr>
+      <tr><td class="mono">test/</td><td>26 unit files (models, rules, mapping) and 20 widget files (screens at 1440 and 390), with fakes in <span class="mono">test/support/</span>.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Two layouts, one screen set</h3>
+  <p>
+    <span class="mono">AppBreakpoints.wide</span> splits the shell: from 1440 px the
+    app shows a left navigation rail and a top bar; below it, a top bar and a
+    bottom navigation bar. Screens do not branch into two implementations — they
+    read <span class="mono">wide</span> and stack or split their own content. That is
+    why the mobile demo is the same product, not a second app.
+  </p>
+</section>
+
+<!-- ============================ 3 ============================ -->
+<section class="page">
+  <div class="kicker">03 · Architecture</div>
+  <h2>One direction of data, four layers</h2>
+
+  <div class="flow">
+    <div class="node"><b>Screen</b>ConsumerWidget<br>renders state<br><span class="small">features/…/screens</span></div>
+    <div class="arrow">→</div>
+    <div class="node"><b>Provider</b>Riverpod<br>watches repository<br>exposes AsyncValue<br><span class="small">features/…/providers</span></div>
+    <div class="arrow">→</div>
+    <div class="node"><b>Repository</b>interface<br>+ live or mock<br><span class="small">data/repositories</span></div>
+    <div class="arrow">→</div>
+    <div class="node"><b>Transport</b>ApiClient (Dio)<br>or fixtures<br><span class="small">core/network, data/mock</span></div>
+    <div class="arrow">→</div>
+    <div class="node"><b>Gateway</b>:8080<br>JWT + routing<br><span class="small">one door</span></div>
+  </div>
+
+  <p>
+    A screen never builds a URL. It asks a provider; the provider reads a
+    repository interface; the repository is either the live HTTP implementation
+    or the in-memory fixture one. The choice is made once, in the provider, from
+    <span class="mono">AppConfig</span>. This is why a test can swap any layer
+    without the screen knowing.
+  </p>
+
+  <h3>Why interfaces instead of direct HTTP in screens</h3>
+  <ul>
+    <li><b>One place for errors.</b> <span class="mono">ApiClient</span> turns every failure (timeout, 4xx JSON, 5xx) into one <span class="mono">ApiError</span> with a status, a message and field errors.</li>
+    <li><b>One place for auth.</b> The token is read from the session provider; when it changes, the client is rebuilt and every call carries the new bearer header.</li>
+    <li><b>Tests are real tests.</b> Widget tests inject a fake repository; unit tests check model mapping and rules without a network.</li>
+    <li><b>Demo mode costs nothing.</b> The mock repositories implement the same interfaces, so a screen cannot tell the difference.</li>
+  </ul>
+
+  <h3>The lifetime of one call</h3>
+  <pre><code>Screen.build
+  └─ ref.watch(bloodRequestsProvider)            // FutureProvider
+       └─ LiveRequestRepository.requests()
+            └─ DemandesApi.requests(hopitalId)   // GET /api/v1/demandes
+                 └─ ApiClient.get()              // bearer, timeouts, 4xx/5xx → ApiError
+                      └─ Gateway :8080
+                           └─ service-demandes :8082
+                                └─ PostgreSQL</code></pre>
+
+  <div class="note">
+    <b>Retry policy.</b> Riverpod retries a failed provider ten times by default,
+    which hides a final contract answer behind a spinner. Every data provider
+    here uses <span class="mono">retry: noRetry</span>: a 400, 403, 404 or 409 is
+    shown once. Transient 503/504 are answered by the error state with a
+    <b>Retry</b> button — the user decides.
+  </div>
+</section>
+
+<!-- ============================ 4 ============================ -->
+<section class="page">
+  <div class="kicker">04 · Roles and landing areas</div>
+  <h2>Who sees what</h2>
+
+  <p>
+    The Gateway signs a JWT with a <span class="mono">role</span> claim. The app
+    reads that claim (it does not verify the signature — the Gateway does) and
+    routes the session to the matching branch. Every other branch is unreachable
+    for that role; <span class="mono">ADMIN</span> keeps the full demo view so the
+    thresholds compare against the hospital screens.
+  </p>
+
+  <table>
+    <thead><tr><th style="width:14%">Role</th><th style="width:20%">JWT role</th><th style="width:24%">Lands on</th><th>Screens</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><span class="pill">Donor</span></td>
+        <td class="mono">DONOR</td>
+        <td class="mono">/donor/appeals</td>
+        <td>Appeals · Register · Eligibility · Book · My appointments · Move · Certificates · Verify</td>
+      </tr>
+      <tr>
+        <td><span class="pill">Centre</span></td>
+        <td class="mono">STAFF_CENTRE</td>
+        <td class="mono">/centre/today</td>
+        <td>Today · Board · Donation visit · Record a deferral · Slots</td>
+      </tr>
+      <tr>
+        <td><span class="pill">Hospital</span></td>
+        <td class="mono">HOPITAL</td>
+        <td class="mono">/hospital/requests</td>
+        <td>New request · Requests list · Request detail · Appeals · Stock</td>
+      </tr>
+      <tr>
+        <td><span class="pill">Admin</span></td>
+        <td class="mono">ADMIN</td>
+        <td class="mono">/admin/thresholds</td>
+        <td>Thresholds · Stock</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="note">
+    <b>Public routes.</b> <span class="mono">/donor/register</span> and
+    <span class="mono">/donor/eligibility</span> open without a token, because
+    <span class="mono">POST /api/v1/donneurs</span> is public and eligibility is
+    what a new donor needs before booking. Every other route needs a session;
+    a deep link to another role's branch redirects to your own root.
+  </div>
+
+  <h3>Enforced twice, on purpose</h3>
+  <ul>
+    <li><b>In the router.</b> The redirect only lets a session into its own branch, so a donor cannot even render a hospital screen.</li>
+    <li><b>In the service.</b> The Gateway forwards the JWT and each service re-checks the role and the hospital scope. The UI hides what you may not do; the server refuses it if you try anyway (R20).</li>
+  </ul>
+
+  <h3>The shell you land in</h3>
+  <p>
+    Wide screens get a left navigation rail and a top bar; below 1440 px the same
+    entries move to a bottom bar. The top bar carries the role switcher and the
+    account menu — <b>Sign out</b> in live mode, <b>Sign in</b> in demo mode.
+    Only the entries of the signed-in role are rendered.
+  </p>
+
+  <h3>Where the identity comes from</h3>
+  <ul>
+    <li><b>Live.</b> The JWT <span class="mono">sub</span> is the donor id the Gateway resolved from the CIN. The app stores it in the donor session, so eligibility, booking and certificates address the same donor without a second lookup.</li>
+    <li><b>Mock.</b> Registration writes into the in-memory store and the session reads that donor back directly; no token is involved.</li>
+  </ul>
+</section>
+
+<!-- ============================ 5 ============================ -->
+<section class="page">
+  <div class="kicker">05 · Every screen</div>
+  <h2>The route map</h2>
+
+  <p class="lead">
+    Twenty-one routes: one login, eight donor screens, five centre screens,
+    five hospital screens and two admin screens. Every one of them renders at
+    390 px as well as 1440 px — none is desktop-only.
+  </p>
+
+  <table>
+    <thead><tr><th style="width:36%">Path</th><th style="width:22%">Screen</th><th>Purpose</th></tr></thead>
+    <tbody>
+      <tr><td class="mono">/login</td><td>Login</td><td>Gateway sign-in, JWT, role-based redirect</td></tr>
+      <tr><td class="mono">/donor/appeals</td><td>Open appeals</td><td>public appeals and the shortage message</td></tr>
+      <tr><td class="mono">/donor/register</td><td>Register donor</td><td>public registration, 8-digit CIN</td></tr>
+      <tr><td class="mono">/donor/eligibility</td><td>Eligibility</td><td>R1–R4 outcome for the donor in session</td></tr>
+      <tr><td class="mono">/donor/book</td><td>Book a slot</td><td>centre, next 7 days, `canal = EN_LIGNE`</td></tr>
+      <tr><td class="mono">/donor/appointments</td><td>My appointments</td><td>upcoming/history, cancel, no-show marker</td></tr>
+      <tr><td class="mono">/donor/appointments/move</td><td>Move appointment</td><td>reschedule with capacity check</td></tr>
+      <tr><td class="mono">/donor/certificates</td><td>My certificates</td><td>list, PDF download, pending sync state</td></tr>
+      <tr><td class="mono">/donor/verify</td><td>Verify certificate</td><td>public number check (R25)</td></tr>
+      <tr><td class="mono">/centre/today</td><td>Today</td><td>day figures, agenda, queue, absence</td></tr>
+      <tr><td class="mono">/centre/board</td><td>Board</td><td>visits by step</td></tr>
+      <tr><td class="mono">/centre/visits/:id</td><td>Donation visit</td><td>reception → interview → collection → rest</td></tr>
+      <tr><td class="mono">/centre/deferrals/new</td><td>Record deferral</td><td>lookup by CIN, set the end date</td></tr>
+      <tr><td class="mono">/centre/slots</td><td>Slots</td><td>open/close slots per day</td></tr>
+      <tr><td class="mono">/hospital/requests/new</td><td>New request</td><td>group, component, units, urgency, compensation</td></tr>
+      <tr><td class="mono">/hospital/requests</td><td>Requests</td><td>list, summary counters, filters</td></tr>
+      <tr><td class="mono">/hospital/requests/:id</td><td>Request detail</td><td>supply path, statuses, certificates, correction</td></tr>
+      <tr><td class="mono">/hospital/appeals</td><td>Hospital appeals</td><td>open/close public appeals</td></tr>
+      <tr><td class="mono">/hospital/stock</td><td>Stock board</td><td>levels per place, live stream</td></tr>
+      <tr><td class="mono">/admin/thresholds</td><td>Thresholds</td><td>alert levels per place, audit trail</td></tr>
+      <tr><td class="mono">/admin/stock</td><td>Admin stock</td><td>same board, admin scope</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ============================ 5 ============================ -->
+<section class="page">
+  <div class="kicker">06 · End-to-end flows</div>
+  <h2>Five flows that explain the app</h2>
+
+  <h3>5.1 Sign in</h3>
+  <ol class="tight">
+    <li>The form posts <span class="mono">{username, password}</span> to <span class="mono">POST /api/v1/auth/login</span>.</li>
+    <li>The Gateway checks a demo account, or — when the username is an 8-digit CIN — asks Donneurs to verify the donor's password, then issues an HS256 JWT valid for <b>1 hour</b>.</li>
+    <li>The app reads the <span class="mono">role</span> claim only to route the session; verifying the signature stays the Gateway's job.</li>
+    <li>The token lives in memory. The router opens the role root and the role switcher becomes <b>Sign out</b>; a later <span class="mono">401</span> returns to <span class="mono">/login</span>.</li>
+  </ol>
+
+  <h3>5.2 Donor registers, then checks eligibility (R1–R5)</h3>
+  <ol class="tight">
+    <li>The form validates locally: name, 8-digit CIN, age 18–70, weight ≥ 50 kg, a known blood group, city, phone, and a password of 8+ characters.</li>
+    <li><span class="mono">POST /api/v1/donneurs</span> also carries the password; Donneurs hashes it (BCrypt) and never returns it. A duplicate CIN is a 409 shown on the field (R5).</li>
+    <li>The donor signs in with the CIN as username and that password, and the Gateway makes the donor id the token subject.</li>
+    <li><span class="mono">GET /api/v1/donneurs/{id}/eligibilite</span> answers <span class="mono">ELIGIBLE</span>, <span class="mono">NON_ELIGIBLE</span> or <span class="mono">AJOURNE_TEMPORAIREMENT</span> with a reason and an end date. The server is the only judge.</li>
+  </ol>
+
+  <h3>5.3 A donor books a slot (R21–R23)</h3>
+  <ol class="tight">
+    <li><span class="mono">GET /api/v1/centres</span>, then <span class="mono">/centres/{id}/creneaux</span> for the next seven days.</li>
+    <li><span class="mono">POST /api/v1/rendez-vous</span> with <span class="mono">canal = EN_LIGNE</span> (R21).</li>
+    <li>409 when the slot is full (R22) or the donor already has an appointment that day (R23); both show under the form.</li>
+    <li>Move is <span class="mono">PATCH /rendez-vous/{id}</span>; cancel is <span class="mono">PUT /rendez-vous/{id}/annuler</span>.</li>
+  </ol>
+
+  <h3>5.4 Staff runs a donation visit (R6–R9)</h3>
+  <ol class="tight">
+    <li><span class="mono">GET /api/v1/dons?centreId=…&amp;date=…</span> fills Today and Board; a walk-in is <span class="mono">POST /api/v1/dons</span>.</li>
+    <li>The card offers only the next legal step: <b>reception</b> → <b>interview</b> → <b>collection</b> → <b>rest</b>; the wrong order is a 409 (R6).</li>
+    <li>An unfit interview ends the visit as <b>refused</b> — no collection, no certificate (R7). Collection is exactly 450 ml (R8); rest must reach 15 min (R9).</li>
+    <li>The certificate may arrive asynchronously: until the answer is <span class="mono">EMIS</span> the app shows <b>Preparing</b>, never a fabricated number.</li>
+  </ol>
+
+  <h3>5.5 A hospital asks for blood; stock follows (R11–R19)</h3>
+  <ol class="tight">
+    <li><span class="mono">POST /api/v1/demandes</span> with group, component, units (≥ 1), urgency, an anonymous patient reference and 2–3 family donors.</li>
+    <li>The status tells the supply path: <b>201 SATISFAITE</b> (local bank), <b>202 APPROVISIONNEMENT_EN_COURS</b> (central order), <b>202 EN_PENURIE</b> (nobody can supply, public appeal).</li>
+    <li>The detail page reads the request, then its compensation certificates; counting one twice is a 409.</li>
+    <li>Stock reads <span class="mono">/stock/niveaux</span>, follows <span class="mono">/flux</span> live and polls every 5 s if the stream drops. Only <span class="mono">ADMIN</span> writes thresholds.</li>
+  </ol>
+</section>
+
+<!-- ============================ 6 ============================ -->
+<section class="page">
+  <div class="kicker">07 · API surface</div>
+  <h2>Every call the app makes</h2>
+
+  <p>
+    All paths are relative to <span class="mono">API_BASE_URL</span> and always hit
+    the Gateway. The left column is the screen area; the right column is what the
+    backend team owns.
+  </p>
+
+  <table>
+    <thead><tr><th style="width:18%">Area</th><th style="width:54%">Endpoint</th><th>Used by</th></tr></thead>
+    <tbody>
+      <tr><td>Auth</td><td class="mono">POST /api/v1/auth/login</td><td>login page</td></tr>
+      <tr><td>Donors</td><td class="mono">POST /api/v1/donneurs</td><td>register</td></tr>
+      <tr><td>Donors</td><td class="mono">GET /api/v1/donneurs · GET /{id}</td><td>donor id at login, staff lookup</td></tr>
+      <tr><td>Eligibility</td><td class="mono">GET /api/v1/donneurs/{id}/eligibilite</td><td>eligibility screen</td></tr>
+      <tr><td>Centres</td><td class="mono">GET /api/v1/centres</td><td>booking, slots</td></tr>
+      <tr><td>Slots</td><td class="mono">GET /api/v1/centres/{id}/creneaux · POST /api/v1/creneaux · DELETE /api/v1/creneaux/{id}</td><td>booking, slot management</td></tr>
+      <tr><td>Appointments</td><td class="mono">GET/POST /api/v1/rendez-vous · GET/PATCH /{id} · PUT /{id}/annuler · POST /{id}/absence</td><td>book, list, move, cancel, no-show</td></tr>
+      <tr><td>Visits</td><td class="mono">GET/POST /api/v1/dons · GET /{id} · GET /{id}/etapes</td><td>board, today, visit</td></tr>
+      <tr><td>Visit steps</td><td class="mono">POST /api/v1/dons/{id}/reception · /entretien · /prelevement · /repos</td><td>donation visit</td></tr>
+      <tr><td>Deferrals</td><td class="mono">GET/POST /api/v1/donneurs/{id}/ajournements · DELETE /{ajournementId}</td><td>deferral screen</td></tr>
+      <tr><td>Certificates</td><td class="mono">GET /api/v1/dons/{id}/certificat</td><td>list + PDF (Accept: application/pdf)</td></tr>
+      <tr><td>Certificates</td><td class="mono">GET /api/v1/certificats/{numero}</td><td>public verification</td></tr>
+      <tr><td>Requests</td><td class="mono">POST/GET /api/v1/demandes · GET/PATCH /{id}</td><td>new request, list, detail, correction</td></tr>
+      <tr><td>Compensations</td><td class="mono">POST/GET /api/v1/demandes/{id}/compensations</td><td>family certificate counter</td></tr>
+      <tr><td>Appeals</td><td class="mono">GET /api/v1/appels · GET/POST/PATCH /{id}</td><td>donor + hospital appeals</td></tr>
+      <tr><td>Stock</td><td class="mono">GET /api/v1/stock/niveaux · GET /api/v1/stock/niveaux/flux (SSE)</td><td>H4, A1</td></tr>
+      <tr><td>Thresholds</td><td class="mono">PUT /api/v1/stock/lieux/{lieuId}/seuils</td><td>admin only</td></tr>
+    </tbody>
+  </table>
+
+  <div class="note good">
+    <b>Donor login.</b> The app itself only calls
+    <span class="mono">POST /api/v1/auth/login</span>. When the username is an
+    8-digit CIN, the <i>Gateway</i> calls Donneurs internally
+    (<span class="mono">POST /api/v1/donneurs/authentification</span>) to check
+    the password against the stored hash — the hash never leaves Donneurs.
+  </div>
+
+  <div class="note">
+    <b>Contract-first.</b> The OpenAPI files in <span class="mono">contracts/openapi/</span>
+    are the source of truth. If a payload changes, the contract changes first,
+    every consumer approves, then the app mapping
+    (<span class="mono">lib/data/remote/</span>) is updated with it. A green
+    screen against a stale contract is a bug, not a feature.
+  </div>
+</section>
+
+<!-- ============================ 7 ============================ -->
+<section class="page">
+  <div class="kicker">08 · Configuration</div>
+  <h2>Build-time switches (no screen ever hard-codes a URL)</h2>
+
+  <table>
+    <thead><tr><th style="width:22%">Flag</th><th style="width:26%">Default</th><th>Effect</th></tr></thead>
+    <tbody>
+      <tr><td class="mono">USE_MOCKS</td><td><b>false</b></td><td><span class="mono">false</span>: every repository hits the Gateway. <span class="mono">true</span>: offline fixtures for a backend-free demo.</td></tr>
+      <tr><td class="mono">LIVE_FEATURES</td><td>donors, appointments, visits, deferrals, certificates, requests, appeals, stock</td><td>Which features use the Gateway. Remove one to isolate a service on fixtures while the rest stay live.</td></tr>
+      <tr><td class="mono">API_BASE_URL</td><td><span class="mono">10.0.2.2:8080</span> (Android)<br><span class="mono">localhost:8080</span> (web/desktop)</td><td>Gateway only. A physical phone gets the host's LAN address.</td></tr>
+      <tr><td class="mono">HOSPITAL_ID</td><td><span class="mono">lieu-chu-hbs</span> (live) / <span class="mono">HOP-SFX-01</span> (fixtures)</td><td>Must equal the hospital in the JWT (`X-User-Hospital-Id`), otherwise a new request is a 403. `.env` uses <span class="mono">lieu-chu-hbs</span>.</td></tr>
+      <tr><td class="mono">HOSPITAL_NAME</td><td>CHU Habib Bourguiba Sfax</td><td>Display name on requests.</td></tr>
+      <tr><td class="mono">CENTRE_ID</td><td>1</td><td>Centre the staff screens act for.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Three ways to launch</h3>
+  <pre><code># Web demo (CORS already allows :3000)
+flutter run -d chrome --web-port=3000
+
+# Android emulator — nothing to pass, 10.0.2.2 is picked automatically
+flutter run -d emulator-5554
+
+# Physical phone on the same Wi-Fi
+flutter run -d &lt;device-id&gt; --dart-define=API_BASE_URL=http://192.168.1.20:8080
+
+# Backend-free demo
+flutter run -d chrome --web-port=3000 --dart-define=USE_MOCKS=true</code></pre>
+
+  <div class="note">
+    <b>These are compile-time constants.</b> Changing a flag requires a rebuild,
+    not a hot reload — <span class="mono">const bool.fromEnvironment</span> is
+    resolved by the compiler. When in doubt, stop the app, run the command again.
+  </div>
+
+  <div class="note good">
+    <b>Changed in this pass.</b> <span class="mono">USE_MOCKS</span> now defaults
+    to <span class="mono">false</span>, the Android default URL became
+    <span class="mono">10.0.2.2:8080</span>, the manifest gained
+    <span class="mono">INTERNET</span> and cleartext HTTP, and live requests now
+    use the hospital id carried by the token. Before this, every build opened on
+    the demo fixtures and an emulator could not reach the Gateway at all.
+  </div>
+
+  <h3>Why the emulator needs 10.0.2.2</h3>
+  <p>
+    The emulator is a separate device: inside it, <span class="mono">localhost</span>
+    is the phone. <span class="mono">10.0.2.2</span> is the special alias for the
+    host machine. Docker publishes the Gateway on host port 8080, so the path is
+    emulator → 10.0.2.2:8080 → gateway container. The emulator test in this
+    repository used exactly that route and got the Gateway answer.
+  </p>
+</section>
+
+<!-- ============================ 8 ============================ -->
+<section class="page">
+  <div class="kicker">09 · Behaviour when things go wrong</div>
+  <h2>Errors are a first-class screen state</h2>
+
+  <table>
+    <thead><tr><th style="width:14%">Answer</th><th style="width:38%">What the app does</th><th>Where you see it</th></tr></thead>
+    <tbody>
+      <tr><td>400</td><td>Field errors under the inputs, form stays filled.</td><td>register, request, threshold save</td></tr>
+      <tr><td>401</td><td>Clears the session, returns to <span class="mono">/login</span>.</td><td>any signed-in call after the hour</td></tr>
+      <tr><td>403</td><td>Plain message: role or hospital scope does not allow it.</td><td>wrong role, hospital mismatch</td></tr>
+      <tr><td>404</td><td>“Not found” state, no retry loop.</td><td>unknown certificate, deleted request</td></tr>
+      <tr><td>409</td><td>Contract message inline (duplicate CIN, full slot, one appointment per day, certificate already counted).</td><td>register, booking, compensation</td></tr>
+      <tr><td>503 / 504</td><td>Error state with <b>Retry</b>; 504 also means a timeout was reached.</td><td>stack down, service unreachable</td></tr>
+      <tr><td>429</td><td>Gateway rate limit (120 req/min by default).</td><td>scripted stress only</td></tr>
+    </tbody>
+  </table>
+
+  <h3>What the client protects us from</h3>
+  <ul>
+    <li><b>No hanging call.</b> Connect timeout 5 s, receive timeout 15 s, send timeout 5 s on every request; a timeout becomes 504.</li>
+    <li><b>No silent retry of a final answer.</b> <span class="mono">noRetry</span> everywhere; retrying is a user action.</li>
+    <li><b>No stale stream.</b> The stock screen reconnects the SSE stream and polls every 5 s while it is down.</li>
+    <li><b>No token on disk.</b> The JWT lives in memory only, so closing the app signs you out — by design (S1-09).</li>
+    <li><b>No cross-role leak.</b> The router only renders the signed-in role's branch; the API still enforces it server-side.</li>
+  </ul>
+
+  <div class="note bad">
+    <b>Interpreting “The Gateway did not answer”.</b> That is a 503/504, never a
+    business error. Check the containers first (<span class="mono">docker compose ps</span>),
+    then the Gateway health (<span class="mono">/actuator/health</span>), then the
+    URL the build was given.
+  </div>
+
+  <h3>Degraded states you will actually see</h3>
+  <table class="compact">
+    <thead><tr><th style="width:22%">On screen</th><th style="width:32%">Backend value</th><th>Means</th></tr></thead>
+    <tbody>
+      <tr><td>Waiting</td><td class="mono">EN_ATTENTE</td><td>Demandes has no stock answer yet; the 202 answer stays reconcilable.</td></tr>
+      <tr><td>In delivery</td><td class="mono">APPROVISIONNEMENT_EN_COURS</td><td>A supply is running: local bank, regional CRTS or CNTS.</td></tr>
+      <tr><td>Shortage</td><td class="mono">EN_PENURIE</td><td>Nobody can supply; a public appeal is open.</td></tr>
+      <tr><td>Preparing</td><td class="mono">EN_PREPARATION</td><td>Visit finished, certificate not issued yet; the retry job closes it (R24).</td></tr>
+    </tbody>
+  </table>
+
+  <p class="small">
+    None of these is an error: they are the contract's own states, and the app
+    shows them as they are instead of inventing a success.
+  </p>
+</section>
+
+<!-- ============================ 9 ============================ -->
+<section class="page">
+  <div class="kicker">10 · Business rules in the UI</div>
+  <h2>Who enforces what</h2>
+
+  <p>
+    The server owns every decision. The app duplicates only the checks that make
+    a form usable, then renders the server's verdict. Use this table to see what
+    the UI already says.
+  </p>
+
+  <table class="compact">
+    <thead><tr><th style="width:9%">Rule</th><th style="width:62%">What the user sees</th><th>Enforced by</th></tr></thead>
+    <tbody>
+      <tr><td>R1</td><td>Age 18–70 at registration; messages before submit.</td><td>client + server</td></tr>
+      <tr><td>R2</td><td>First donation after 65 → <b>NON_ELIGIBLE</b> with the reason.</td><td>server</td></tr>
+      <tr><td>R3</td><td>Weight below 50 kg blocked in the form.</td><td>client + server</td></tr>
+      <tr><td>R4</td><td>Active deferral → <b>AJOURNE_TEMPORAIREMENT</b> until the end date; booking refused.</td><td>server</td></tr>
+      <tr><td>R5</td><td>Duplicate CIN → 409 shown on the CIN field.</td><td>server</td></tr>
+      <tr><td>R6</td><td>Visit card offers only the next step; wrong order is a 409.</td><td>UI + server</td></tr>
+      <tr><td>R7</td><td>Unfit interview ends the visit as refused; no collection button.</td><td>UI + server</td></tr>
+      <tr><td>R8</td><td>Collection fixed at 450 ml in the form; other values rejected.</td><td>UI + server</td></tr>
+      <tr><td>R9</td><td>Rest timer runs in the screen; the service checks the real elapsed time.</td><td>UI + server</td></tr>
+      <tr><td>R10</td><td>Group/component are closed lists, never free text.</td><td>UI + server</td></tr>
+      <tr><td>R11</td><td>Units minimum 1 in the request form.</td><td>client + server</td></tr>
+      <tr><td>R12–R15</td><td>Request status tells the supply path: local bank, regional CRTS, CNTS, shorter delay for critical.</td><td>server; UI displays</td></tr>
+      <tr><td>R16</td><td>Shortage → <b>EN_PENURIE</b>, appeal banner opens.</td><td>server; UI displays</td></tr>
+      <tr><td>R17</td><td>2–3 compensation donors requested in the form.</td><td>client + server</td></tr>
+      <tr><td>R18</td><td>Double submission cannot create a second effect — the client sends the id from the first answer.</td><td>server idempotency</td></tr>
+      <tr><td>R19</td><td>Patient is an anonymous reference; no name field exists.</td><td>client + server</td></tr>
+      <tr><td>R20</td><td>Interview data only for staff/admin; 403 handled.</td><td>server</td></tr>
+      <tr><td>R21</td><td>Booking from home sends <span class="mono">canal = EN_LIGNE</span>.</td><td>client + server</td></tr>
+      <tr><td>R22</td><td>Full slot → 409 under the slot list.</td><td>server</td></tr>
+      <tr><td>R23</td><td>One active appointment per day → 409.</td><td>server</td></tr>
+      <tr><td>R24</td><td>Certificate only after a finished visit; refused visits show none.</td><td>server; UI hides the action</td></tr>
+      <tr><td>R25</td><td>Verification returns the same certificate for the same donation.</td><td>server</td></tr>
+      <tr><td>R26</td><td>A certificate number counts once; a second use is a 409.</td><td>server</td></tr>
+      <tr><td>R27</td><td>No health data on the certificate; the PDF is downloaded, not re-typed.</td><td>server</td></tr>
+    </tbody>
+  </table>
+
+  <div class="note">
+    <b>Why not all in the client?</b> A client-side rule can be bypassed (curl,
+    another client). The UI check exists to avoid a pointless round-trip, never
+    to replace the service's decision.
+  </div>
+</section>
+
+<!-- ============================ 10 ============================ -->
+<section class="page">
+  <div class="kicker">11 · Tests</div>
+  <h2>How the frontend is verified</h2>
+
+  <div class="grid3">
+    <div class="card"><div class="stat">26</div><div class="stat-label">unit test files — models, rules, mapping, validators</div></div>
+    <div class="card"><div class="stat">20</div><div class="stat-label">widget test files — screens at 1440 and 390</div></div>
+    <div class="card"><div class="stat">256</div><div class="stat-label">test cases, all green in live mode and with USE_MOCKS=true</div></div>
+  </div>
+
+  <h3>What each kind proves</h3>
+  <ul>
+    <li><b>Unit.</b> A contract JSON becomes the right model; rule messages (R1, R11, R17, R26) are produced from the model; validators reject a bad CIN, weight or date; the mock repositories behave like the service.</li>
+    <li><b>Widget.</b> A screen renders its loading, data, empty and error states; tapping an action calls the repository once; the wide and mobile layouts both keep their controls; the login page explains the active mode.</li>
+  </ul>
+
+  <h3>How a widget test stays offline</h3>
+  <pre><code>await tester.pumpWidget(
+  ProviderScope(
+    overrides: [
+      stockRepositoryProvider.overrideWithValue(FakeStockRepository(now: …)),
+      clockProvider.overrideWithValue(FrozenClock(DateTime(2026, 11, 12, 10, 24))),
+    ],
+    child: MaterialApp.router(routerConfig: router),
+  ),
+);</code></pre>
+
+  <p>
+    Every screen test overrides the repository it uses (fakes live in
+    <span class="mono">test/support/</span>) and the clock, so dates like
+    “12 min ago” are deterministic and no request leaves the machine.
+  </p>
+
+  <h3>Commands</h3>
+  <pre><code>cd D:\Study\p\SOA_Proj\frontend
+flutter analyze                       # must print "No issues found!"
+flutter test                          # live-default suite
+flutter test --dart-define=USE_MOCKS=true   # fixture suite</code></pre>
+
+  <div class="note good">
+    <b>Before every PR:</b> <span class="mono">flutter analyze</span> and
+    <span class="mono">flutter test</span> green, no secret, no hard-coded URL, and
+    the contract updated when the API changed.
+  </div>
+</section>
+
+<!-- ============================ 11 ============================ -->
+<section class="page">
+  <div class="kicker">12 · Run and demo</div>
+  <h2>From zero to a signed-in screen</h2>
+
+  <h3>1 · Backend (Docker Desktop must be running)</h3>
+  <pre><code>cd D:\Study\p\SOA_Proj
+Copy-Item .env.example .env          # first time only
+docker compose up -d --build gateway # services + databases, not the web image
+docker compose ps                    # wait for "healthy"
+Invoke-RestMethod http://localhost:8080/actuator/health</code></pre>
+
+  <p class="small">
+    Building <span class="mono">gateway</span> starts what it depends on:
+    the four services and their four PostgreSQL databases. The
+    <span class="mono">frontend</span> container is only needed for the browser
+    demo (<span class="mono">docker compose up -d frontend</span>, port 3000).
+  </p>
+
+  <h3>2 · App</h3>
+  <pre><code>cd D:\Study\p\SOA_Proj\frontend
+flutter pub get
+flutter devices                 # emulator-5554 must be listed
+flutter run -d emulator-5554    # Android Studio: open frontend, press Run</code></pre>
+
+  <h3>3 · Accounts (from <span class="mono">.env.example</span>)</h3>
+  <table>
+    <thead><tr><th style="width:18%">Username</th><th style="width:22%">Password</th><th style="width:22%">Lands on</th><th>Use it for</th></tr></thead>
+    <tbody>
+      <tr><td class="mono">donor</td><td class="mono">change-me</td><td class="mono">/donor/appeals</td><td>registration, eligibility, booking, certificates</td></tr>
+      <tr><td class="mono">staff</td><td class="mono">change-me</td><td class="mono">/centre/today</td><td>board, visit steps, deferrals, slots</td></tr>
+      <tr><td class="mono">hopital</td><td class="mono">change-me</td><td class="mono">/hospital/requests</td><td>new request, detail, appeals, stock</td></tr>
+      <tr><td class="mono">admin</td><td class="mono">change-me</td><td class="mono">/admin/thresholds</td><td>threshold save, full view</td></tr>
+      <tr><td class="mono">8-digit CIN</td><td class="mono">chosen at sign-up</td><td class="mono">/donor/appeals</td><td>a donor you just registered</td></tr>
+    </tbody>
+  </table>
+
+  <h3>4 · Seven demo scenarios</h3>
+  <p>
+    D1 register → book → four steps → certificate → stock rises · D2 48 kg and
+    active deferral refusals · D3 hospital with a bank (201, local reservation) ·
+    D4 clinic without a bank (202, central order, delivery) · D5 shortage
+    (EN_PENURIE, public appeal) · D6 critical request (shorter delay) ·
+    D7 certificate verification and one-count-only. The full script is in
+    <span class="mono">frontend/docs/live-backend-test.md</span>.
+  </p>
+
+  <div class="note good">
+    <b>Android Studio route.</b> Start the stack, open the
+    <span class="mono">frontend</span> folder as the project, pick the running
+    emulator in the device dropdown and press <b>Run</b>. Nothing to pass on the
+    command line: Android is given <span class="mono">10.0.2.2:8080</span>
+    automatically.
+  </div>
+
+  <div class="note">
+    <b>Reset the demo.</b> <span class="mono">docker compose down -v</span> drops
+    the four databases; the next <span class="mono">up</span> reseeds them. Useful
+    before a rehearsal, not during one.
+  </div>
+</section>
+
+<!-- ============================ 12 ============================ -->
+<section class="page">
+  <div class="kicker">13 · Troubleshooting</div>
+  <h2>If something does not work</h2>
+
+  <table>
+    <thead><tr><th style="width:30%">Symptom</th><th style="width:34%">Likely cause</th><th>Fix</th></tr></thead>
+    <tbody>
+      <tr><td>“The Gateway is not reachable” on login</td><td>Containers down, wrong port, or a build pointed at the wrong host</td><td><span class="mono">docker compose ps</span>; health on <span class="mono">:8080</span>; check <span class="mono">API_BASE_URL</span></td></tr>
+      <tr><td>Emulator cannot connect, browser can</td><td>Build uses <span class="mono">localhost</span></td><td>Rebuild with the default (10.0.2.2 is automatic on Android) or pass <span class="mono">API_BASE_URL</span></td></tr>
+      <tr><td>“Wrong username or password”</td><td>Wrong demo password, or a password that is not the one chosen at sign-up</td><td>Demo accounts read <span class="mono">DEMO_*_PASSWORD</span>; a donor re-registers if the password is lost (no reset screen yet)</td></tr>
+      <tr><td>403 on creating a request</td><td>App hospital id ≠ JWT hospital scope</td><td>Keep <span class="mono">HOSPITAL_ID=lieu-chu-hbs</span> (matches <span class="mono">.env</span>)</td></tr>
+      <tr><td>Blank/black screen on the emulator</td><td>Debug build still warming up, or an old APK</td><td>Wait a few seconds; <span class="mono">flutter run</span> again</td></tr>
+      <tr><td>Every value shows an error state</td><td>Stack rebuilt but services not healthy yet</td><td>Wait for <span class="mono">docker compose ps</span> to say healthy, pull to refresh</td></tr>
+      <tr><td>Stock table empty</td><td>Place id not served by the deployment</td><td>The screen falls back to the first available place; check <span class="mono">CENTRES_STOCK_MAPPING</span></td></tr>
+      <tr><td>Web page blocked by CORS</td><td>Not running on port 3000</td><td><span class="mono">flutter run -d chrome --web-port=3000</span> or add the origin to <span class="mono">CORS_ALLOWED_ORIGINS</span></td></tr>
+      <tr><td>Dart flags seem ignored</td><td>Changed a <span class="mono">--dart-define</span> without rebuilding</td><td>Stop and rerun the app; values are compile-time</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Known limits (be honest in the defence)</h3>
+  <ul>
+    <li>The token is in memory only: a reload or an app restart means signing in again. No refresh token.</li>
+    <li>No offline cache: with the stack down, screens show their error state, not old data.</li>
+    <li>Registration collects the donor password; only a BCrypt hash is kept, in Donneurs. There is no password-reset screen yet.</li>
+    <li>The app is a client, not a rule engine: if a service and the study disagree, the service wins and the study is the bug report.</li>
+    <li>The demo Gateway is HTTP. A real deployment is HTTPS and drops the cleartext exception.</li>
+  </ul>
+
+  <h3>Team conventions for frontend changes</h3>
+  <ul>
+    <li>Branch <span class="mono">service/&lt;service&gt;/&lt;task-id&gt;-&lt;short-name&gt;</span>, Conventional Commits, PR to <span class="mono">develop</span>.</li>
+    <li>One step = one issue = one branch = one PR; stay inside the step named by the task.</li>
+    <li>Contract change → update <span class="mono">contracts/</span> first, get every consumer to approve, then map it.</li>
+    <li>No secret in the diff; every number that can change comes from configuration, not from a widget.</li>
+  </ul>
+</section>
+
+<!-- ============================ 13 ============================ -->
+<section class="page">
+  <div class="kicker">14 · Quick reference</div>
+  <h2>Files you will open most</h2>
+
+  <table>
+    <thead><tr><th style="width:40%">File</th><th>Why</th></tr></thead>
+    <tbody>
+      <tr><td class="mono">lib/core/config/app_config.dart</td><td>every build-time switch and the URL defaults</td></tr>
+      <tr><td class="mono">lib/core/network/api_client.dart</td><td>timeouts, bearer token, 4xx/5xx → ApiError, PDF bytes</td></tr>
+      <tr><td class="mono">lib/core/auth/auth_providers.dart</td><td>sign-in, JWT role, donor id hydration, sign-out</td></tr>
+      <tr><td class="mono">lib/app/router/app_router.dart</td><td>routes and the role redirect</td></tr>
+      <tr><td class="mono">lib/shared/layouts/app_shell.dart</td><td>rail vs bottom bar, top bar, account menu</td></tr>
+      <tr><td class="mono">lib/data/remote/donneurs_api.dart</td><td>donor, centre, slot, visit, certificate paths</td></tr>
+      <tr><td class="mono">lib/data/remote/demandes_api.dart</td><td>requests, appeals, stock, compensation paths</td></tr>
+      <tr><td class="mono">lib/features/&lt;role&gt;/presentation/providers/</td><td>where live and mock repositories are chosen</td></tr>
+      <tr><td class="mono">frontend/docs/live-backend-test.md</td><td>the manual script, accounts, scenarios D1–D7</td></tr>
+      <tr><td class="mono">contracts/openapi/*.yaml</td><td>the payloads the app maps</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Glossary</h3>
+  <table>
+    <thead><tr><th style="width:22%">Term</th><th>Meaning in this project</th></tr></thead>
+    <tbody>
+      <tr><td>CNTS</td><td>National blood centre (service SOAP, port 8084)</td></tr>
+      <tr><td>CRTS</td><td>Regional transfusion centre, tried before the CNTS</td></tr>
+      <tr><td>CGR</td><td>Red blood cell concentrate (a blood component)</td></tr>
+      <tr><td>JWT</td><td>Signed token the Gateway issues; the app reads its role claim</td></tr>
+      <tr><td>SSE</td><td>Server-sent events, used for live stock updates</td></tr>
+      <tr><td>Fixture</td><td>JSON in <span class="mono">data/mock/fixtures</span> that feeds the demo repositories</td></tr>
+    </tbody>
+  </table>
+
+  <div class="note good" style="margin-top:6mm">
+    <b>One sentence to remember.</b> The frontend is a thin, testable client:
+    screens render what providers expose, providers choose a live or fixture
+    repository, repositories speak only to the Gateway, and every business
+    decision comes back from the server with a status the UI explains.
+  </div>
+</section>
+
+</body>
+</html>

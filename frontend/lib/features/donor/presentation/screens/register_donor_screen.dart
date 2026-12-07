@@ -37,6 +37,8 @@ class _RegisterDonorScreenState extends ConsumerState<RegisterDonorScreen> {
   final _weight = TextEditingController();
   final _city = TextEditingController();
   final _phone = TextEditingController();
+  final _password = TextEditingController();
+  final _confirmPassword = TextEditingController();
 
   DateTime? _birthDate;
   BloodGroup? _bloodGroup;
@@ -53,6 +55,8 @@ class _RegisterDonorScreenState extends ConsumerState<RegisterDonorScreen> {
       _weight,
       _city,
       _phone,
+      _password,
+      _confirmPassword,
     ]) {
       controller.dispose();
     }
@@ -95,6 +99,11 @@ class _RegisterDonorScreenState extends ConsumerState<RegisterDonorScreen> {
     check('bloodGroup', DonorValidators.bloodGroup(_bloodGroup));
     check('city', DonorValidators.city(_city.text));
     check('phone', DonorValidators.phone(_phone.text));
+    check('password', DonorValidators.password(_password.text));
+    check(
+      'confirmPassword',
+      DonorValidators.passwordConfirmation(_confirmPassword.text, _password.text),
+    );
 
     setState(() => _errors = errors);
     if (errors.isNotEmpty) return;
@@ -113,6 +122,7 @@ class _RegisterDonorScreenState extends ConsumerState<RegisterDonorScreen> {
               city: _city.text.trim(),
               phone: _phone.text.trim(),
               premierDon: _premierDon,
+              password: _password.text,
             ),
           );
       if (!mounted) return;
@@ -128,13 +138,13 @@ class _RegisterDonorScreenState extends ConsumerState<RegisterDonorScreen> {
         );
         context.go('/donor/eligibility');
       } else {
-        // Live registration creates a real donor but no credentials. The
-        // donor signs in with the CIN (Gateway demo auth); the token subject
-        // becomes the new donor id, so eligibility, booking and certificates
-        // all address the right donor.
+        // Live registration creates a real donor and stores the chosen
+        // password (hashed). The donor then signs in with the CIN as username
+        // and that password; the token subject becomes the new donor id, so
+        // eligibility, booking and certificates all address the right donor.
         showAppSnack(
           context,
-          'Account created. Sign in with your CIN $cin to continue.',
+          'Account created. Sign in with your CIN $cin and your password.',
           tone: AppSnackTone.success,
         );
         ref.read(authProvider.notifier).signOut();
@@ -311,8 +321,29 @@ class _RegisterDonorScreenState extends ConsumerState<RegisterDonorScreen> {
             hint: '+216 92 445 210',
             errorText: _errors['phone'],
             keyboardType: TextInputType.phone,
-            textInputAction: TextInputAction.done,
+            textInputAction: TextInputAction.next,
             onChanged: (_) => _clear('phone'),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          AppTextField(
+            label: 'PASSWORD',
+            controller: _password,
+            hint: 'At least 8 characters',
+            helperText: 'You will sign in with your CIN and this password.',
+            obscureText: true,
+            errorText: _errors['password'],
+            textInputAction: TextInputAction.next,
+            onChanged: (_) => _clear('password'),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          AppTextField(
+            label: 'CONFIRM PASSWORD',
+            controller: _confirmPassword,
+            hint: 'Repeat the password',
+            obscureText: true,
+            errorText: _errors['confirmPassword'],
+            textInputAction: TextInputAction.done,
+            onChanged: (_) => _clear('confirmPassword'),
           ),
           const SizedBox(height: AppSpacing.sm),
           _FirstDonationField(
