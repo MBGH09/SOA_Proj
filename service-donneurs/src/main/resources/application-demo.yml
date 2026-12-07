@@ -1,3 +1,9 @@
 spring:
   flyway:
     locations: classpath:db/migration,classpath:db/demo
+    # The demo seeds live in the 100+ range (V100, V101). A later schema
+    # migration numbered below that (for example V5) is therefore "out of
+    # order" against an existing demo database, and Flyway refuses to start.
+    # This only affects the demo profile; the default/production profile keeps
+    # strict ordering and never loads db/demo.
+    out-of-order: true
