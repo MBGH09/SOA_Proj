@@ -1,0 +1,1525 @@
+openapi: 3.1.0
+
+info:
+  title: Service Donneurs API
+  version: 1.0.0
+  description: Gestion des donneurs, éligibilité, ajournements, rendez-vous, dons et certificats.
+
+servers:
+  - url: http://localhost:8081
+
+tags:
+  - name: Donneurs
+  - name: Eligibility
+  - name: Ajournements
+  - name: Centres
+  - name: Creneaux
+  - name: RendezVous
+  - name: Dons
+  - name: Certificats
+
+paths:
+
+  /api/v1/donneurs:
+
+    get:
+      tags: [Donneurs]
+      summary: Lister les donneurs autorisés
+      operationId: getAllDonneurs
+      description: |
+        Les donneurs ne reçoivent que leur propre fiche; le personnel et les administrateurs
+        peuvent lister toutes les fiches. Les filtres sont ignorés pour un donneur, qui ne
+        voit jamais que sa propre fiche.
+      parameters:
+        - name: groupe
+          in: query
+          required: false
+          description: Groupe sanguin (ex. O_POS)
+          schema:
+            type: string
+        - name: ville
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: cin
+          in: query
+          required: false
+          description: Recherche exacte par CIN (8 chiffres), utilisée par le personnel pour ouvrir une fiche.
+          schema:
+            type: string
+            pattern: "^[0-9]{8}$"
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+
+      responses:
+        "200":
+          description: Liste autorisée des donneurs (tranche demandée; total dans X-Total-Count)
+          headers:
+            X-Total-Count:
+              description: Nombre total de fiches correspondant au filtre
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Donneur"
+        "403":
+          description: Accès aux donneurs interdit
+
+    post:
+      tags: [Donneurs]
+      summary: Créer un donneur
+      operationId: createDonneur
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DonneurRequest"
+
+      responses:
+        "201":
+          description: Donneur créé
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Donneur"
+
+  /api/v1/donneurs/{id}:
+
+    get:
+      tags: [Donneurs]
+      summary: Consulter une fiche donneur autorisée
+      operationId: getDonneurById
+      description: Un donneur peut consulter uniquement sa propre fiche; le personnel et les administrateurs peuvent consulter toute fiche.
+
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+
+      responses:
+        "200":
+          description: Donneur trouvé
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Donneur"
+
+        "404":
+          description: Donneur introuvable
+        "403":
+          description: Accès à cette fiche donneur interdit
+
+    put:
+      tags: [Donneurs]
+      summary: Modifier un donneur
+      operationId: updateDonneur
+
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DonneurRequest"
+
+      responses:
+        "200":
+          description: Donneur modifié
+
+    delete:
+      tags: [Donneurs]
+      summary: Supprimer un donneur
+      operationId: deleteDonneur
+
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+
+      responses:
+        "204":
+          description: Donneur supprimé
+
+  /api/v1/donneurs/{id}/eligibilite:
+
+    get:
+      tags: [Eligibility]
+      summary: Vérifier l'éligibilité d'un donneur
+      operationId: verifierEligibiliteDonneur
+      description: |
+        Applique les règles R1 à R4 et renvoie le résultat avec le détail de chaque contrôle.
+        Un donneur ne peut lire que sa propre éligibilité; le personnel et les administrateurs
+        peuvent la lire pour tout donneur.
+
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+
+      responses:
+        "200":
+          description: Résultat de l'éligibilité
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EligibilityResponse"
+        "403":
+          description: Accès à l'éligibilité de ce donneur interdit
+        "404":
+          description: Donneur introuvable
+
+  /api/eligibility/{cin}:
+
+    get:
+      tags: [Eligibility]
+      deprecated: true
+      summary: Alias historique de l'éligibilité par CIN
+      operationId: verifierEligibilite
+      description: |
+        Conservé pour les clients existants. Utiliser
+        `GET /api/v1/donneurs/{id}/eligibilite`.
+
+      parameters:
+        - name: cin
+          in: path
+          required: true
+          schema:
+            type: string
+
+      responses:
+        "200":
+          description: Résultat de l'éligibilité
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EligibilityResponse"
+
+  /api/v1/donneurs/{donneurId}/ajournements:
+
+    get:
+      tags: [Ajournements]
+      summary: Historique des ajournements d'un donneur
+      operationId: getAjournementsDonneur
+
+      parameters:
+        - name: donneurId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+
+      responses:
+        "200":
+          description: Historique des ajournements
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Ajournement"
+
+    post:
+      tags: [Ajournements]
+      summary: Créer un ajournement pour un donneur
+      operationId: createAjournement
+
+      parameters:
+        - name: donneurId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AjournementRequest"
+
+      responses:
+        "201":
+          description: Ajournement créé
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ajournement"
+        "400":
+          description: Motif, date de début ou date de fin invalide ou manquant
+        "404":
+          description: Donneur introuvable
+
+  /api/v1/donneurs/{donneurId}/ajournements/{ajournementId}:
+
+    delete:
+      tags: [Ajournements]
+      summary: Supprimer un ajournement du donneur
+      operationId: deleteAjournement
+
+      parameters:
+        - name: donneurId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+        - name: ajournementId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+
+      responses:
+        "204":
+          description: Ajournement supprimé
+        "404":
+          description: Ajournement introuvable
+
+  /api/v1/centres:
+
+    get:
+      tags: [Centres]
+      summary: Liste des centres
+      operationId: getCentres
+
+      parameters:
+        - name: type
+          in: query
+          required: false
+          description: "Type de centre (CNTS, CRTS, BANQUE_HOPITAL, CLINIQUE_SANS_STOCK, COLLECTE_MOBILE)"
+          schema:
+            type: string
+        - name: ville
+          in: query
+          required: false
+          schema:
+            type: string
+
+      responses:
+        "200":
+          description: Liste des centres
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Centre"
+
+    post:
+      tags: [Centres]
+      summary: Créer un centre (staff ou administrateur)
+      operationId: createCentre
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CentreRequest"
+
+      responses:
+        "201":
+          description: Centre créé
+        "403":
+          description: Réservé au personnel du centre et aux administrateurs
+
+  /api/v1/centres/{id}:
+
+    get:
+      tags: [Centres]
+      summary: Détail d'un centre
+      operationId: getCentreById
+
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+
+      responses:
+        "200":
+          description: Centre trouvé
+        "404":
+          description: Centre introuvable
+
+    put:
+      tags: [Centres]
+      summary: Modifier un centre (staff ou administrateur)
+      operationId: updateCentre
+
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CentreRequest"
+
+      responses:
+        "200":
+          description: Centre modifié
+        "403":
+          description: Réservé au personnel du centre et aux administrateurs
+        "404":
+          description: Centre introuvable
+
+    delete:
+      tags: [Centres]
+      summary: Supprimer un centre (staff ou administrateur)
+      operationId: deleteCentre
+
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+
+      responses:
+        "200":
+          description: Centre supprimé
+        "403":
+          description: Réservé au personnel du centre et aux administrateurs
+        "404":
+          description: Centre introuvable
+
+  /api/v1/centres/{id}/creneaux:
+
+    get:
+      tags: [Creneaux]
+      summary: Liste des créneaux réservables d'un centre pour une date
+      operationId: getOpenCreneauxByCentreAndDate
+
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+        - name: date
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+
+      responses:
+        "200":
+          description: Créneaux futurs ayant des places disponibles
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Creneau"
+        "404":
+          description: Centre introuvable
+
+    post:
+      tags: [Creneaux]
+      summary: Créer un créneau pour un centre
+      operationId: createCreneauForCentre
+
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreneauRequest"
+
+      responses:
+        "201":
+          description: Créneau créé
+        "403":
+          description: Réservé au personnel du centre et aux administrateurs
+
+  /api/v1/creneaux:
+
+    get:
+      tags: [Creneaux]
+      summary: Liste des créneaux
+      operationId: getAllCreneaux
+
+      responses:
+        "200":
+          description: Liste des créneaux
+
+    post:
+      tags: [Creneaux]
+      summary: Créer un créneau
+      operationId: createCreneau
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreneauRequest"
+
+      responses:
+        "201":
+          description: Créneau créé
+
+  /api/v1/rendez-vous:
+
+    get:
+      tags: [RendezVous]
+      summary: Lister les rendez-vous autorisés
+      operationId: getAllRendezVous
+      description: |
+        Un donneur reçoit uniquement ses rendez-vous; le personnel et les administrateurs
+        peuvent consulter la liste complète. Les filtres `donneurId`, `centreId`, `date` et
+        `statut` sont facultatifs; un donneur ne peut jamais élargir la liste au-delà de ses
+        propres rendez-vous.
+
+      parameters:
+        - name: donneurId
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+        - name: centreId
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+        - name: date
+          in: query
+          required: false
+          description: Jour du créneau (format ISO date)
+          schema:
+            type: string
+            format: date
+        - name: statut
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [PLANIFIE, TERMINE, ANNULE, ABSENT]
+
+      responses:
+        "200":
+          description: Liste autorisée des rendez-vous
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RendezVous"
+        "403":
+          description: Accès aux rendez-vous interdit
+
+    post:
+      tags: [RendezVous]
+      summary: Réserver un rendez-vous
+      operationId: createRendezVous
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RendezVousRequest"
+
+      responses:
+        "201":
+          description: Rendez-vous créé
+        "400":
+          description: Requête invalide ou canal manquant
+        "403":
+          description: Accès au rendez-vous interdit
+        "404":
+          description: Donneur, centre ou créneau introuvable
+        "409":
+          description: Créneau expiré ou complet, donneur inéligible ou rendez-vous déjà prévu ce jour
+
+  /api/v1/rendez-vous/donneur/{id}:
+
+    get:
+      tags: [RendezVous]
+      summary: Lister les rendez-vous d'un donneur autorisé
+      operationId: getRendezVousByDonneur
+      description: Un donneur ne peut consulter que ses propres rendez-vous; le personnel et les administrateurs peuvent consulter ceux de tout donneur.
+
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+        - name: X-User-Id
+          in: header
+          required: false
+          schema:
+            type: string
+        - name: X-User-Role
+          in: header
+          required: false
+          schema:
+            type: string
+
+      responses:
+        "200":
+          description: Rendez-vous du donneur
+        "403":
+          description: Accès aux rendez-vous de ce donneur interdit
+
+  /api/v1/rendez-vous/{id}:
+
+    get:
+      tags: [RendezVous]
+      summary: Consulter un rendez-vous
+      operationId: getRendezVous
+
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+
+      responses:
+        "200":
+          description: Rendez-vous trouvé
+        "403":
+          description: Accès à ce rendez-vous interdit
+        "404":
+          description: Rendez-vous introuvable
+
+    patch:
+      tags: [RendezVous]
+      summary: Déplacer un rendez-vous vers un autre créneau
+      operationId: moveRendezVous
+
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RendezVousMoveRequest"
+
+      responses:
+        "200":
+          description: Rendez-vous déplacé
+        "400":
+          description: Nouveau créneau obligatoire
+        "403":
+          description: Accès au rendez-vous interdit
+        "404":
+          description: Rendez-vous ou créneau introuvable
+        "409":
+          description: Créneau complet, visite déjà démarrée ou règle de réservation non respectée
+
+  /api/v1/rendez-vous/{id}/annuler:
+
+    put:
+      tags: [RendezVous]
+      summary: Annuler un rendez-vous
+      operationId: annulerRendezVous
+
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+
+      responses:
+        "200":
+          description: Rendez-vous annulé
+
+  /api/v1/rendez-vous/{id}/absence:
+
+    post:
+      tags: [RendezVous]
+      summary: Marquer un rendez-vous comme absent (le donneur ne s'est pas présenté)
+      operationId: marquerAbsenceRendezVous
+      description: |
+        Réservé au personnel du centre et aux administrateurs. Le rendez-vous passe de
+        `PLANIFIE` à `ABSENT`; un rendez-vous déjà terminé ou annulé donne 409.
+
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+
+      responses:
+        "200":
+          description: Rendez-vous marqué absent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RendezVous"
+        "403":
+          description: Réservé au personnel du centre et aux administrateurs
+        "404":
+          description: Rendez-vous introuvable
+        "409":
+          description: Le rendez-vous n'est plus dans l'état PLANIFIE
+
+  /api/v1/dons:
+
+    get:
+      tags: [Dons]
+      summary: Lister les visites de don autorisées
+      operationId: getAllDons
+      description: |
+        Un donneur ne reçoit que ses propres visites; le personnel et les administrateurs
+        peuvent filtrer par centre et par jour. Les visites sont triées de la plus récente
+        à la plus ancienne.
+
+      parameters:
+        - name: donneurId
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+        - name: centreId
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+        - name: date
+          in: query
+          required: false
+          description: Jour de début de la visite (format ISO date)
+          schema:
+            type: string
+            format: date
+        - name: etape
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [ACCUEIL, ENTRETIEN_MEDICAL, PRELEVEMENT, REPOS, TERMINE, REFUSE]
+
+      responses:
+        "200":
+          description: Liste autorisée des visites
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Don"
+        "403":
+          description: Accès aux visites interdit
+
+    post:
+      tags: [Dons]
+      summary: Démarrer un don
+      operationId: createDon
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DonRequest"
+
+      responses:
+        "201":
+          description: Don créé
+        "400":
+          description: Donneur, centre ou CIN manquant ou invalide
+        "404":
+          description: Donneur, centre ou rendez-vous introuvable
+        "409":
+          description: CIN incorrect, donneur inéligible ou rendez-vous non planifié
+
+  /api/v1/dons/{id}:
+
+    get:
+      tags: [Dons]
+      summary: Consulter un don
+      operationId: getDon
+
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+
+      responses:
+        "200":
+          description: Don trouvé
+
+  /api/v1/dons/{id}/reception:
+
+    post:
+      tags: [Dons]
+      summary: Compléter l'accueil d'une visite déjà ouverte
+      operationId: enregistrerReceptionDon
+      description: |
+        Vérifie le CIN saisi par le personnel, enregistre les réponses au questionnaire
+        d'accueil et fait passer la visite de `ACCUEIL` à `ENTRETIEN_MEDICAL` (R6).
+        `POST /api/v1/dons` crée déjà la visite à l'étape `ACCUEIL`; cette opération
+        termine l'accueil d'une visite présente sur le tableau.
+
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReceptionRequest"
+
+      responses:
+        "201":
+          description: Accueil enregistré, visite passée à l'entretien médical
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Don"
+        "400":
+          description: CIN ou questionnaire invalide
+        "404":
+          description: Visite introuvable
+        "409":
+          description: CIN incorrect ou visite qui n'est plus à l'étape ACCUEIL
+
+  /api/v1/dons/{id}/entretien:
+
+    post:
+      tags: [Dons]
+      summary: Enregistrer l'entretien médical
+      operationId: enregistrerEntretienDon
+
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EntretienRequest"
+
+      responses:
+        "201":
+          description: Entretien enregistré
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Don"
+        "400":
+          description: Décision ou mesures invalides
+        "409":
+          description: Étape précédente invalide
+
+  /api/v1/dons/{id}/prelevement:
+
+    post:
+      tags: [Dons]
+      summary: Enregistrer le prélèvement
+      operationId: enregistrerPrelevementDon
+
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PrelevementRequest"
+
+      responses:
+        "201":
+          description: Prélèvement enregistré
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Don"
+        "400":
+          description: Volume ou durée invalide
+        "409":
+          description: Étape précédente invalide
+
+  /api/v1/dons/{id}/repos:
+
+    post:
+      tags: [Dons]
+      summary: Enregistrer le repos après le prélèvement
+      operationId: enregistrerReposDon
+
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReposRequest"
+
+      responses:
+        "201":
+          description: Repos enregistré, visite terminée
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Don"
+        "400":
+          description: Durée de repos invalide
+        "409":
+          description: Repos minimum non atteint ou étape invalide
+
+  /api/v1/dons/{id}/etapes:
+
+    get:
+      tags: [Dons]
+      summary: Historique des étapes du don
+      operationId: getEtapesDon
+
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+        - name: X-User-Role
+          in: header
+          required: false
+          schema:
+            type: string
+
+      responses:
+        "200":
+          description: Historique des étapes du don
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/EtapeDonHistory"
+        "403":
+          description: Consultation réservée au personnel du centre et aux administrateurs
+        "404":
+          description: Don introuvable
+
+  /api/v1/dons/{id}/synchroniser:
+
+    post:
+      tags: [Dons]
+      summary: Synchronisation nationale CNTS
+      operationId: synchroniserDon
+
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+
+      responses:
+        "200":
+          description: Synchronisation effectuée
+
+  /api/v1/certificats/{numero}:
+
+    get:
+      tags: [Certificats]
+      summary: Vérifier publiquement un certificat par son numéro
+      operationId: verifierCertificat
+
+      parameters:
+        - name: numero
+          in: path
+          required: true
+          schema:
+            type: string
+
+      responses:
+        "200":
+          description: État, date et centre du certificat, sans données personnelles
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CertificatVerification"
+        "404":
+          description: Certificat introuvable ou non valide
+
+  /api/v1/dons/{donId}/certificat:
+
+    get:
+      tags: [Certificats]
+      summary: Lire ou télécharger le certificat d'un don terminé
+      operationId: getCertificat
+
+      parameters:
+        - name: donId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+        - name: X-User-Id
+          in: header
+          required: false
+          schema:
+            type: string
+        - name: X-User-Role
+          in: header
+          required: false
+          schema:
+            type: string
+
+      responses:
+        "200":
+          description: Certificat JSON ou document PDF
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CertificatDon"
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        "403":
+          description: Accès au certificat interdit
+        "404":
+          description: Don introuvable
+        "409":
+          description: Le don n'est pas terminé ou le certificat PDF n'est pas encore émis
+
+components:
+
+  schemas:
+
+    Donneur:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        cin:
+          type: string
+        nom:
+          type: string
+        prenom:
+          type: string
+        dateNaissance:
+          type: string
+          format: date
+        poidsKg:
+          type: integer
+        groupeSanguin:
+          type: string
+        ville:
+          type: string
+        telephone:
+          type: string
+        premierDon:
+          type: boolean
+
+    DonneurRequest:
+      type: object
+      required:
+        - cin
+        - nom
+        - prenom
+        - dateNaissance
+        - poidsKg
+        - groupeSanguin
+
+      properties:
+        cin:
+          type: string
+        nom:
+          type: string
+        prenom:
+          type: string
+        dateNaissance:
+          type: string
+          format: date
+        poidsKg:
+          type: integer
+        groupeSanguin:
+          type: string
+        ville:
+          type: string
+        telephone:
+          type: string
+        premierDon:
+          type: boolean
+
+    EligibilityResponse:
+      type: object
+      required: [eligible, statut, controles]
+      properties:
+        eligible:
+          type: boolean
+          description: Raccourci historique, équivalent à `statut == ELIGIBLE`.
+        statut:
+          type: string
+          enum: [ELIGIBLE, AJOURNE_TEMPORAIREMENT, NON_ELIGIBLE]
+        motif:
+          type: string
+          nullable: true
+          description: Code du motif principal (ex. PREMIER_DON_APRES_65, AJOURNEMENT_ACTIF).
+        dateFinAjournement:
+          type: string
+          format: date
+          nullable: true
+          description: Fin de l'ajournement actif quand `statut = AJOURNE_TEMPORAIREMENT`.
+        controles:
+          type: array
+          description: Détail des règles R1 à R4, dans l'ordre d'évaluation.
+          items:
+            $ref: "#/components/schemas/EligibilityControl"
+
+    EligibilityControl:
+      type: object
+      required: [regle, satisfait]
+      properties:
+        regle:
+          type: string
+          enum: [R1_AGE, R2_PREMIER_DON_APRES_65, R3_POIDS, R4_AJOURNEMENT]
+        satisfait:
+          type: boolean
+        valeur:
+          type: string
+          nullable: true
+          description: Valeur observée (âge, poids, code motif d'ajournement).
+        seuil:
+          type: string
+          nullable: true
+          description: Seuil configuré correspondant (AGE_MIN, POIDS_MIN_KG, …).
+
+    Ajournement:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        donneurId:
+          type: integer
+          format: int64
+        motif:
+          type: string
+        dateDebut:
+          type: string
+          format: date
+        dateFin:
+          type: string
+          format: date
+
+    AjournementRequest:
+      type: object
+      required: [motif, dateDebut, dateFin]
+      properties:
+        donneurId:
+          type: integer
+          format: int64
+        motif:
+          type: string
+          enum: [TATOUAGE, PIERCING, CHIRURGIE, ANTIBIOTIQUES, INFECTION]
+        dateDebut:
+          type: string
+          format: date
+        dateFin:
+          type: string
+          format: date
+
+    EtapeDonHistory:
+      type: object
+      required: [etape, dateHeure]
+      properties:
+        id:
+          type: integer
+          format: int64
+        etape:
+          type: string
+          enum: [ACCUEIL, ENTRETIEN_MEDICAL, PRELEVEMENT, REPOS, TERMINE, REFUSE]
+        dateHeure:
+          type: string
+          format: date-time
+        donnees:
+          type: [string, "null"]
+
+    Centre:
+      type: object
+      properties:
+        id:
+          type: integer
+        nom:
+          type: string
+        type:
+          type: string
+        ville:
+          type: string
+        dateDebut:
+          type: string
+          format: date
+          nullable: true
+        dateFin:
+          type: string
+          format: date
+          nullable: true
+
+    CentreRequest:
+      type: object
+      required: [nom, type, ville]
+      properties:
+        nom:
+          type: string
+        type:
+          type: string
+        ville:
+          type: string
+        dateDebut:
+          type: string
+          format: date
+          nullable: true
+        dateFin:
+          type: string
+          format: date
+          nullable: true
+
+    Creneau:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        centreId:
+          type: integer
+          format: int64
+        debut:
+          type: string
+          format: date-time
+        fin:
+          type: string
+          format: date-time
+        capacite:
+          type: integer
+        placesRestantes:
+          type: integer
+
+    CreneauRequest:
+      type: object
+      properties:
+        centreId:
+          type: integer
+        debut:
+          type: string
+          format: date-time
+        fin:
+          type: string
+          format: date-time
+        capacite:
+          type: integer
+
+    CertificatDon:
+      type: object
+      properties:
+        donId:
+          type: integer
+          format: int64
+          description: Identifiant du don, nécessaire au téléchargement du PDF.
+        statut:
+          type: string
+          enum: [EN_PREPARATION, EMIS]
+        numeroCertificat:
+          type: string
+          nullable: true
+        numeroDonNational:
+          type: string
+          nullable: true
+        dateDon:
+          type: string
+          format: date
+          nullable: true
+          description: Date du prélèvement, affichée sur le certificat.
+        dateEmission:
+          type: string
+          format: date
+          nullable: true
+        nomDonneur:
+          type: string
+        cinMasque:
+          type: string
+        centre:
+          type: string
+        volumeMl:
+          type: integer
+        autoriteEmettrice:
+          type: string
+
+    CertificatVerification:
+      type: object
+      required: [valid, date, centre]
+      properties:
+        valid:
+          type: boolean
+        date:
+          type: string
+          format: date
+        centre:
+          type: string
+
+    RendezVous:
+      type: object
+      required: [id, donneurId, centreId, creneauId, canal, statut]
+      properties:
+        id:
+          type: integer
+          format: int64
+        donneurId:
+          type: integer
+          format: int64
+        donneurNom:
+          type: string
+          nullable: true
+        centreId:
+          type: integer
+          format: int64
+        centreNom:
+          type: string
+          nullable: true
+        creneauId:
+          type: integer
+          format: int64
+        debut:
+          type: string
+          format: date-time
+          nullable: true
+          description: Début du créneau, pour afficher la date sans second appel.
+        fin:
+          type: string
+          format: date-time
+          nullable: true
+        canal:
+          type: string
+          enum: [EN_LIGNE, SUR_PLACE]
+        statut:
+          type: string
+          enum: [PLANIFIE, TERMINE, ANNULE, ABSENT]
+
+    RendezVousRequest:
+      type: object
+      required: [donneurId, centreId, creneauId, canal]
+      properties:
+        donneurId:
+          type: integer
+        centreId:
+          type: integer
+        creneauId:
+          type: integer
+        canal:
+          type: string
+          enum: [EN_LIGNE, SUR_PLACE]
+
+    RendezVousMoveRequest:
+      type: object
+      required: [creneauId]
+      properties:
+        creneauId:
+          type: integer
+          format: int64
+          minimum: 1
+
+    DonRequest:
+      type: object
+      required: [donneurId, centreId, cin]
+      properties:
+        donneurId:
+          type: integer
+        centreId:
+          type: integer
+        rendezVousId:
+          type: integer
+          nullable: true
+        cin:
+          type: string
+          minLength: 8
+          maxLength: 8
+          pattern: "^[0-9]{8}$"
+        questionnaire:
+          type: string
+          description: Réponses au questionnaire d'accueil sérialisées
+
+    ReceptionRequest:
+      type: object
+      required: [cin]
+      properties:
+        cin:
+          type: string
+          minLength: 8
+          maxLength: 8
+          pattern: "^[0-9]{8}$"
+        questionnaire:
+          type: string
+          nullable: true
+          description: Réponses au questionnaire d'accueil sérialisées
+
+    Don:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        dateDebut:
+          type: string
+          format: date-time
+          nullable: true
+          description: Date et heure d'ouverture de la visite (étape ACCUEIL).
+        donneur:
+          $ref: "#/components/schemas/Donneur"
+        centre:
+          $ref: "#/components/schemas/Centre"
+        rendezVous:
+          type: object
+          nullable: true
+        etape:
+          type: string
+          enum: [ACCUEIL, ENTRETIEN_MEDICAL, PRELEVEMENT, REPOS, TERMINE, REFUSE]
+        decision:
+          type: string
+          enum: [APTE, INAPTE]
+          nullable: true
+        statutSynchro:
+          type: string
+          enum: [A_SYNCHRONISER, SYNCHRONISE]
+        numeroDonNational:
+          type: string
+          nullable: true
+        certificatStatut:
+          type: string
+          enum: [A_EMETTRE, EMIS]
+        numeroCertificat:
+          type: string
+          nullable: true
+        dateCertificat:
+          type: string
+          format: date
+          nullable: true
+
+    EntretienRequest:
+      type: object
+      required: [decision]
+      properties:
+        tension:
+          type: string
+        hemoglobine:
+          type: number
+          format: double
+        decision:
+          type: string
+          enum: [APTE, INAPTE]
+
+    PrelevementRequest:
+      type: object
+      required: [volume]
+      properties:
+        volume:
+          type: integer
+        dureeMinutes:
+          type: integer
+
+    ReposRequest:
+      type: object
+      required: [dureeMinutes]
+      properties:
+        dureeMinutes:
+          type: integer
+          minimum: 0
+          description: Durée déclarée; le seuil est vérifié côté serveur depuis l'étape PRELEVEMENT.

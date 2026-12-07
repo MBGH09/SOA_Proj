@@ -1,0 +1,79 @@
+[
+  {
+    "dayOffset": 1,
+    "times": [
+      { "start": "09:00", "placesLeft": 2 },
+      { "start": "10:30", "placesLeft": 0 },
+      { "start": "12:00", "placesLeft": 4 },
+      { "start": "14:00", "placesLeft": 5 },
+      { "start": "15:30", "placesLeft": 0 },
+      { "start": "17:00", "placesLeft": 2 }
+    ]
+  },
+  {
+    "dayOffset": 2,
+    "times": [
+      { "start": "09:00", "placesLeft": 2 },
+      { "start": "10:30", "placesLeft": 0 },
+      { "start": "12:00", "placesLeft": 4 },
+      { "start": "14:00", "placesLeft": 5 },
+      { "start": "15:30", "placesLeft": 0 },
+      { "start": "17:00", "placesLeft": 2 }
+    ]
+  },
+  {
+    "dayOffset": 3,
+    "times": [
+      { "start": "09:00", "placesLeft": 1 },
+      { "start": "10:30", "placesLeft": 3 },
+      { "start": "12:00", "placesLeft": 0 },
+      { "start": "14:00", "placesLeft": 2 },
+      { "start": "15:30", "placesLeft": 0 },
+      { "start": "17:00", "placesLeft": 4 }
+    ]
+  },
+  {
+    "dayOffset": 4,
+    "times": [
+      { "start": "09:00", "placesLeft": 0 },
+      { "start": "10:30", "placesLeft": 2 },
+      { "start": "12:00", "placesLeft": 5 },
+      { "start": "14:00", "placesLeft": 1 },
+      { "start": "15:30", "placesLeft": 0 },
+      { "start": "17:00", "placesLeft": 3 }
+    ]
+  },
+  {
+    "dayOffset": 5,
+    "times": [
+      { "start": "09:00", "placesLeft": 3 },
+      { "start": "10:30", "placesLeft": 0 },
+      { "start": "12:00", "placesLeft": 2 },
+      { "start": "14:00", "placesLeft": 0 },
+      { "start": "15:30", "placesLeft": 4 },
+      { "start": "17:00", "placesLeft": 1 }
+    ]
+  },
+  {
+    "dayOffset": 6,
+    "times": [
+      { "start": "09:00", "placesLeft": 2 },
+      { "start": "10:30", "placesLeft": 4 },
+      { "start": "12:00", "placesLeft": 0 },
+      { "start": "14:00", "placesLeft": 3 },
+      { "start": "15:30", "placesLeft": 0 },
+      { "start": "17:00", "placesLeft": 2 }
+    ]
+  },
+  {
+    "dayOffset": 7,
+    "times": [
+      { "start": "09:00", "placesLeft": 4 },
+      { "start": "10:30", "placesLeft": 1 },
+      { "start": "12:00", "placesLeft": 3 },
+      { "start": "14:00", "placesLeft": 2 },
+      { "start": "15:30", "placesLeft": 5 },
+      { "start": "17:00", "placesLeft": 0 }
+    ]
+  }
+]

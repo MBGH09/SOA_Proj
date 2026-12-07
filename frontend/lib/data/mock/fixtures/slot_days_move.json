@@ -1,0 +1,72 @@
+[
+  {
+    "dayOffset": 1,
+    "times": [
+      { "start": "09:30", "placesLeft": 3 },
+      { "start": "11:00", "placesLeft": 0 },
+      { "start": "14:30", "placesLeft": 2 },
+      { "start": "16:00", "placesLeft": 4 },
+      { "start": "17:30", "placesLeft": 0 }
+    ]
+  },
+  {
+    "dayOffset": 2,
+    "times": [
+      { "start": "09:30", "placesLeft": 3 },
+      { "start": "11:00", "placesLeft": 0 },
+      { "start": "14:30", "placesLeft": 2 },
+      { "start": "16:00", "placesLeft": 4 },
+      { "start": "17:30", "placesLeft": 0 }
+    ]
+  },
+  {
+    "dayOffset": 3,
+    "times": [
+      { "start": "09:30", "placesLeft": 1 },
+      { "start": "11:00", "placesLeft": 2 },
+      { "start": "14:30", "placesLeft": 0 },
+      { "start": "16:00", "placesLeft": 3 },
+      { "start": "17:30", "placesLeft": 0 }
+    ]
+  },
+  {
+    "dayOffset": 4,
+    "times": [
+      { "start": "09:30", "placesLeft": 0 },
+      { "start": "11:00", "placesLeft": 1 },
+      { "start": "14:30", "placesLeft": 4 },
+      { "start": "16:00", "placesLeft": 0 },
+      { "start": "17:30", "placesLeft": 2 }
+    ]
+  },
+  {
+    "dayOffset": 5,
+    "times": [
+      { "start": "09:30", "placesLeft": 2 },
+      { "start": "11:00", "placesLeft": 0 },
+      { "start": "14:30", "placesLeft": 5 },
+      { "start": "16:00", "placesLeft": 1 },
+      { "start": "17:30", "placesLeft": 0 }
+    ]
+  },
+  {
+    "dayOffset": 6,
+    "times": [
+      { "start": "09:30", "placesLeft": 3 },
+      { "start": "11:00", "placesLeft": 0 },
+      { "start": "14:30", "placesLeft": 1 },
+      { "start": "16:00", "placesLeft": 2 },
+      { "start": "17:30", "placesLeft": 0 }
+    ]
+  },
+  {
+    "dayOffset": 7,
+    "times": [
+      { "start": "09:30", "placesLeft": 4 },
+      { "start": "11:00", "placesLeft": 2 },
+      { "start": "14:30", "placesLeft": 0 },
+      { "start": "16:00", "placesLeft": 3 },
+      { "start": "17:30", "placesLeft": 1 }
+    ]
+  }
+]
